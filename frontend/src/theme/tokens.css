@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+/* Color-scheme & theme tokens following modern light-dark() with fallback */
+:root {
+  color-scheme: light dark;
+
+  --surface-light: #f8fafc;
+  --surface-dark: #0f172a;
+  --surface-card-light: #ffffff;
+  --surface-card-dark: #1e293b;
+  --border-light: #cbd5e1;
+  --border-dark: #334155;
+  --text-light: #0f172a;
+  --text-dark: #f1f5f9;
+  --text-muted-light: #475569;
+  --text-muted-dark: #94a3b8;
+
+  /* Colour-blind-safe accent palette (Okabe-Ito inspired) */
+  --accent-blue-light: #005a9c;
+  --accent-blue-dark: #56b4e9;
+  --accent-orange-light: #b85c00;
+  --accent-orange-dark: #e69f00;
+  --accent-teal-light: #007257;
+  --accent-teal-dark: #22c5a6;
+
+  --surface: var(--surface-light);
+  --surface-card: var(--surface-card-light);
+  --border-color: var(--border-light);
+  --text-primary: var(--text-light);
+  --text-muted: var(--text-muted-light);
+  --accent: var(--accent-blue-light);
+  --status-ok: var(--accent-teal-light);
+  --status-warn: var(--accent-orange-light);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: var(--surface-dark);
+    --surface-card: var(--surface-card-dark);
+    --border-color: var(--border-dark);
+    --text-primary: var(--text-dark);
+    --text-muted: var(--text-muted-dark);
+    --accent: var(--accent-blue-dark);
+    --status-ok: var(--accent-teal-dark);
+    --status-warn: var(--accent-orange-dark);
+  }
+}
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --surface-card: light-dark(var(--surface-card-light), var(--surface-card-dark));
+    --border-color: light-dark(var(--border-light), var(--border-dark));
+    --text-primary: light-dark(var(--text-light), var(--text-dark));
+    --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+    --accent: light-dark(var(--accent-blue-light), var(--accent-blue-dark));
+    --status-ok: light-dark(var(--accent-teal-light), var(--accent-teal-dark));
+    --status-warn: light-dark(var(--accent-orange-light), var(--accent-orange-dark));
+  }
+}
+
+/* Map <meta name="color-scheme"> override back to CSS color-scheme */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+body {
+  background-color: var(--surface);
+  color: var(--text-primary);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  margin: 0;
+  min-height: 100dvh;
+}
+
+a:focus-visible,
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[aria-current="page"] {
+  font-weight: 600;
+  border-inline-start: 3px solid var(--accent);
+}

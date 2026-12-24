@@ -1,0 +1,128 @@
+{
+  "generated_at_utc": "2026-12-24T09:57:10.588700+00:00",
+  "raw_data_dir": "data/raw",
+  "expected_files_count": 8,
+  "found_files_count": 0,
+  "missing_files_count": 8,
+  "unexpected_files": [],
+  "files": [
+    {
+      "filename": "News Crashes.xlsx",
+      "group": "A - Primary",
+      "role": "Primary fatal crash dataset (Times of India reports)",
+      "present": false,
+      "status": "not available",
+      "details": null
+    },
+    {
+      "filename": "Data Dictionary.xlsx",
+      "group": "A - Primary",
+      "role": "Data dictionary describing News Crashes.xlsx",
+      "present": false,
+      "status": "not available",
+      "details": null
+    },
+    {
+      "filename": "RA2019_A2.csv",
+      "group": "B - Supporting",
+      "role": "State accidents and rates, 2016-2019 (choropleth, rankings)",
+      "present": false,
+      "status": "not available",
+      "details": null
+    },
+    {
+      "filename": "Road_Accidents_India.xls",
+      "group": "B - Supporting",
+      "role": "National totals, 1970-2017 (long-term trend)",
+      "present": false,
+      "status": "not available",
+      "details": null
+    },
+    {
+      "filename": "only_road_accidents_data3.csv",
+      "group": "B - Supporting",
+      "role": "State x year x 3-hour band, 2001-2014 (time of day)",
+      "present": false,
+      "status": "not available",
+      "details": null
+    },
+    {
+      "filename": "only_road_accidents_data_month2.csv",
+      "group": "B - Supporting",
+      "role": "State x year x month, 2001-2014 (seasonality, STL)",
+      "present": false,
+      "status": "not available",
+      "details": null
+    },
+    {
+      "filename": "indian_roads_dataset.csv",
+      "group": "C - Optional Demo Only",
+      "role": "Synthetic-looking demo dataset (do not mix with real findings)",
+      "present": false,
+      "status": "not available",
+      "details": null
+    },
+    {
+      "filename": "accident_prediction_india.csv",
+      "group": "D - Excluded",
+      "role": "EXCLUDED due to inconsistent severity labels vs fatality counts",
+      "present": false,
+      "status": "not available",
+      "details": null
+    }
+  ],
+  "parameter_availability_spec": [
+    {
+      "parameter": "Accident ID",
+      "status": "S. No. (in primary file)"
+    },
+    {
+      "parameter": "Date",
+      "status": "Available"
+    },
+    {
+      "parameter": "Time of day",
+      "status": "Not available (use 2001-2014 state-level bands)"
+    },
+    {
+      "parameter": "Location, coordinates",
+      "status": "Available (precision not verified)"
+    },
+    {
+      "parameter": "Road type",
+      "status": "Available (NH / SH / OR)"
+    },
+    {
+      "parameter": "Junction type",
+      "status": "Not available"
+    },
+    {
+      "parameter": "Lighting",
+      "status": "Not available"
+    },
+    {
+      "parameter": "Weather",
+      "status": "Not recorded (optional daily estimate via Open-Meteo)"
+    },
+    {
+      "parameter": "Vehicle category",
+      "status": "Available"
+    },
+    {
+      "parameter": "Severity class",
+      "status": "Not available (every crash is fatal)"
+    },
+    {
+      "parameter": "Casualties",
+      "status": "Available (Killed, Injured)"
+    },
+    {
+      "parameter": "Day type",
+      "status": "Derive weekday/weekend; holidays need cited list"
+    },
+    {
+      "parameter": "Hotspot count",
+      "status": "To be computed in Phase 4 (DBSCAN)"
+    }
+  ]
+}

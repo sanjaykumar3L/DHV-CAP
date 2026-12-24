@@ -1,0 +1,1308 @@
+{
+  "generated_at_utc": "2026-12-24T13:38:17.165585+00:00",
+  "phase": "Phase 4 - Statistical, Temporal, Choropleth & City-Level Cluster Analysis",
+  "artifacts": [
+    "analysis_primary.json",
+    "analysis_national_trends.json",
+    "analysis_time_of_day.json",
+    "analysis_monthly_stl.json",
+    "analysis_choropleth_ra2019.json",
+    "analysis_hotspots.json",
+    "choropleth_ra2019_2016_2019.geojson"
+  ],
+  "primary_summary": {
+    "headline": {
+      "all_rows": {
+        "crashes": 2898,
+        "total_killed": 6584,
+        "total_injured": 7812,
+        "mean_killed_per_crash": 2.27,
+        "median_killed_per_crash": 2.0,
+        "iqr_killed": 2.0,
+        "max_killed_single_crash": 39
+      },
+      "excluding_extra_duplicates": {
+        "crashes": 2887,
+        "total_killed": 6551,
+        "total_injured": 7731,
+        "mean_killed_per_crash": 2.27,
+        "median_killed_per_crash": 2.0,
+        "iqr_killed": 2.0,
+        "max_killed_single_crash": 39
+      },
+      "excluding_2021_rows": {
+        "crashes": 2888,
+        "total_killed": 6557,
+        "total_injured": 7779,
+        "mean_killed_per_crash": 2.27,
+        "median_killed_per_crash": 2.0,
+        "iqr_killed": 2.0,
+        "max_killed_single_crash": 39
+      },
+      "excluding_proxy_locations": {
+        "crashes": 2869,
+        "total_killed": 6545,
+        "total_injured": 7786,
+        "mean_killed_per_crash": 2.28,
+        "median_killed_per_crash": 2.0,
+        "iqr_killed": 2.0,
+        "max_killed_single_crash": 39
+      },
+      "excluding_extra_duplicates_and_2021": {
+        "crashes": 2877,
+        "total_killed": 6524,
+        "total_injured": 7698,
+        "mean_killed_per_crash": 2.27,
+        "median_killed_per_crash": 2.0,
+        "iqr_killed": 2.0,
+        "max_killed_single_crash": 39
+      }
+    },
+    "proxy_locations_count": 29,
+    "proxy_keyword_counts": {
+      "police station": 14,
+      "hospital": 14,
+      "aiims": 1
+    },
+    "associations": {
+      "road_type_vs_fatality_band": {
+        "variables": [
+          "road_type",
+          "fatality_band"
+        ],
+        "n": 2898,
+        "chi2": 49.961,
+        "dof": 4,
+        "p_value": 3.6792813941253346e-10,
+        "p_display": "p < 0.001",
+        "cramers_v": 0.0928,
+        "expected_cells_below_5": 0,
+        "total_cells": 9,
+        "interpretation": "Association test between road_type and fatality_band (Cram\u00e9r's V = 0.093, p < 0.001); describes statistical association only, not causation."
+      },
+      "crash_type_top8_vs_fatality_band": {
+        "variables": [
+          "crash_type",
+          "fatality_band"
+        ],
+        "n": 2808,
+        "chi2": 277.03,
+        "dof": 14,
+        "p_value": 7.150588299933518e-51,
+        "p_display": "p < 0.001",
+        "cramers_v": 0.2221,
+        "expected_cells_below_5": 0,
+        "total_cells": 24,
+        "interpretation": "Association test between crash_type and fatality_band (Cram\u00e9r's V = 0.222, p < 0.001); describes statistical association only, not causation."
+      },
+      "million_plus_vs_fatality_band": {
+        "variables": [
+          "city_group",
+          "fatality_band"
+        ],
+        "n": 2898,
+        "chi2": 401.066,
+        "dof": 2,
+        "p_value": 8.122491416906803e-88,
+        "p_display": "p < 0.001",
+        "cramers_v": 0.372,
+        "expected_cells_below_5": 0,
+        "total_cells": 6,
+        "interpretation": "Compares million-plus cities with all other places across fatality bands (1, 2-3, 4+). Describes association only, not causation, and is subject to possible media/reporting bias (smaller-fatality crashes are more likely to be reported inside metro editions than in distant areas)."
+      },
+      "road_type_vs_killed_kruskal": {
+        "test": "Kruskal-Wallis H",
+        "h_stat": 47.284,
+        "p_value": 5.399821533670504e-11,
+        "p_display": "p < 0.001",
+        "groups": [
+          {
+            "group": "OR",
+            "n": 1457,
+            "sum": 3006,
+            "mean": 2.06,
+            "median": 1.0,
+            "q1": 1.0,
+            "q3": 2.0,
+            "max": 25.0
+          },
+          {
+            "group": "NH",
+            "n": 961,
+            "sum": 2379,
+            "mean": 2.48,
+            "median": 2.0,
+            "q1": 1.0,
+            "q3": 3.0,
+            "max": 39.0
+          },
+          {
+            "group": "SH",
+            "n": 480,
+            "sum": 1199,
+            "mean": 2.5,
+            "median": 2.0,
+            "q1": 1.0,
+            "q3": 3.0,
+            "max": 25.0
+          }
+        ],
+        "note": "Non-parametric comparison of killed count distributions across road types (association only, not causation)."
+      },
+      "day_type_vs_killed_mannwhitney": {
+        "test": "Mann-Whitney U (two-sided)",
+        "u_stat": 954725.0,
+        "p_value": 0.07466110026749793,
+        "p_display": "p = 0.075",
+        "groups": [
+          {
+            "group": "Weekday",
+            "n": 1959,
+            "sum": 4535,
+            "mean": 2.31,
+            "median": 2.0,
+            "q1": 1.0,
+            "q3": 3.0,
+            "max": 39.0
+          },
+          {
+            "group": "Weekend",
+            "n": 939,
+            "sum": 2049,
+            "mean": 2.18,
+            "median": 1.0,
+            "q1": 1.0,
+            "q3": 3.0,
+            "max": 26.0
+          }
+        ],
+        "note": "Compares Weekday vs Weekend killed-per-crash distributions (association only, not causation)."
+      },
+      "vehicle_1_top6_vs_killed_kruskal": {
+        "test": "Kruskal-Wallis H",
+        "h_stat": 596.531,
+        "p_value": 1.136070750085903e-126,
+        "p_display": "p < 0.001",
+        "groups": [
+          {
+            "group": "Two Wheeler",
+            "n": 1124,
+            "sum": 1777,
+            "mean": 1.58,
+            "median": 1.0,
+            "q1": 1.0,
+            "q3": 2.0,
+            "max": 8.0
+          },
+          {
+            "group": "Car",
+            "n": 654,
+            "sum": 1845,
+            "mean": 2.82,
+            "median": 3.0,
+            "q1": 1.0,
+            "q3": 4.0,
+            "max": 11.0
+          },
+          {
+            "group": "Pedestrian",
+            "n": 465,
+            "sum": 676,
+            "mean": 1.45,
+            "median": 1.0,
+            "q1": 1.0,
+            "q3": 1.0,
+            "max": 9.0
+          },
+          {
+            "group": "Bus",
+            "n": 157,
+            "sum": 668,
+            "mean": 4.25,
+            "median": 3.0,
+            "q1": 1.0,
+            "q3": 5.0,
+            "max": 39.0
+          },
+          {
+            "group": "SUV",
+            "n": 109,
+            "sum": 483,
+            "mean": 4.43,
+            "median": 4.0,
+            "q1": 2.0,
+            "q3": 6.0,
+            "max": 13.0
+          },
+          {
+            "group": "Auto Rickshaw",
+            "n": 97,
+            "sum": 310,
+            "mean": 3.2,
+            "median": 3.0,
+            "q1": 1.0,
+            "q3": 5.0,
+            "max": 12.0
+          }
+        ],
+        "note": "Compares killed-per-crash across the 6 most frequent Vehicle 1 categories (association only, not causation)."
+      }
+    }
+  },
+  "national_trends_summary": {
+    "years_recorded": [
+      1970,
+      1980,
+      1990,
+      1994,
+      1995,
+      1996,
+      1997,
+      1998,
+      1999,
+      2000,
+      2001,
+      2002,
+      2003,
+      2004,
+      2005,
+      2006,
+      2007,
+      2008,
+      2009,
+      2010,
+      2011,
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017
+    ],
+    "chart_rule": "Do NOT interpolate missing years (1971-1979, 1981-1989, 1991-1993) or space years evenly.",
+    "missing_2017_note": "Registered vehicles, road length, and per-vehicle/per-km rates are not available for 2017."
+  },
+  "time_of_day_summary": {
+    "grand_total_accidents": 5602906,
+    "day_vs_night": {
+      "day_06_18_accidents": 3262036,
+      "day_06_18_share_pct": 58.22,
+      "night_18_06_accidents": 2340870,
+      "night_18_06_share_pct": 41.78
+    },
+    "band_totals": [
+      {
+        "band": "0-3 hrs. (Night)",
+        "is_day": false,
+        "accidents": 390197,
+        "share_pct": 6.96
+      },
+      {
+        "band": "3-6 hrs. (Night)",
+        "is_day": false,
+        "accidents": 474926,
+        "share_pct": 8.48
+      },
+      {
+        "band": "6-9 hrs (Day)",
+        "is_day": true,
+        "accidents": 671864,
+        "share_pct": 11.99
+      },
+      {
+        "band": "9-12 hrs (Day)",
+        "is_day": true,
+        "accidents": 859444,
+        "share_pct": 15.34
+      },
+      {
+        "band": "12-15 hrs (Day)",
+        "is_day": true,
+        "accidents": 824089,
+        "share_pct": 14.71
+      },
+      {
+        "band": "15-18 hrs (Day)",
+        "is_day": true,
+        "accidents": 906639,
+        "share_pct": 16.18
+      },
+      {
+        "band": "18-21 hrs (Night)",
+        "is_day": false,
+        "accidents": 873630,
+        "share_pct": 15.59
+      },
+      {
+        "band": "21-24 hrs (Night)",
+        "is_day": false,
+        "accidents": 602117,
+        "share_pct": 10.75
+      }
+    ]
+  },
+  "monthly_stl_summary": {
+    "months_in_series": 168,
+    "trend_strength": 0.9347,
+    "seasonal_strength": 0.7997,
+    "peak_month_by_mean": {
+      "month_num": 5,
+      "month": "May",
+      "mean_accidents": 37254.5,
+      "median_accidents": 38924.0,
+      "seasonal_index": 1.1171
+    },
+    "trough_month_by_mean": {
+      "month_num": 9,
+      "month": "September",
+      "mean_accidents": 31093.0,
+      "median_accidents": 32272.5,
+      "seasonal_index": 0.9323
+    }
+  },
+  "choropleth_summary": {
+    "feature_count": 35,
+    "geojson_file": "data/processed/choropleth_ra2019_2016_2019.geojson",
+    "geojson_size_kb": 1459.1,
+    "dnh_dd_combined_counts": {
+      "2016": 141,
+      "2017": 146,
+      "2018": 156,
+      "2019": 137
+    },
+    "top_5_by_2019_count": [
+      {
+        "choropleth_name": "Tamil Nadu",
+        "accidents_2019": 57228,
+        "share_2019": 12.7456
+      },
+      {
+        "choropleth_name": "Madhya Pradesh",
+        "accidents_2019": 50669,
+        "share_2019": 11.2848
+      },
+      {
+        "choropleth_name": "Uttar Pradesh",
+        "accidents_2019": 42572,
+        "share_2019": 9.4815
+      },
+      {
+        "choropleth_name": "Kerala",
+        "accidents_2019": 41111,
+        "share_2019": 9.1561
+      },
+      {
+        "choropleth_name": "Karnataka",
+        "accidents_2019": 40658,
+        "share_2019": 9.0552
+      }
+    ],
+    "top_5_by_2019_rate_per_lakh_pop": [
+      {
+        "choropleth_name": "Goa",
+        "rate_per_lakh_pop_2019": 162.49,
+        "accidents_2019": 3440
+      },
+      {
+        "choropleth_name": "Kerala",
+        "rate_per_lakh_pop_2019": 113.44,
+        "accidents_2019": 41111
+      },
+      {
+        "choropleth_name": "Tamil Nadu",
+        "rate_per_lakh_pop_2019": 81.35,
+        "accidents_2019": 57228
+      },
+      {
+        "choropleth_name": "Puducherry",
+        "rate_per_lakh_pop_2019": 74.52,
+        "accidents_2019": 1392
+      },
+      {
+        "choropleth_name": "Karnataka",
+        "rate_per_lakh_pop_2019": 63.59,
+        "accidents_2019": 40658
+      }
+    ]
+  },
+  "clusters_summary": {
+    "title": "City-level clusters of reported fatal crashes (DBSCAN)",
+    "total_crashes": 2898,
+    "explained_boundary_changes_kept": 2,
+    "excluded_count": 6,
+    "excluded_for_manual_check": [
+      {
+        "s_no": 175,
+        "crash_date": "2022-02-11",
+        "stated_state": "Gujarat",
+        "spatial_state": "Madhya Pradesh",
+        "location": "Sihora",
+        "latitude": 23.488213,
+        "longitude": 80.107694,
+        "killed": 2,
+        "distance_to_stated_state_km": 569.54,
+        "reason": "Spatial mismatch > 25 km (not J&K -> Ladakh boundary change); flagged for manual check."
+      },
+      {
+        "s_no": 2856,
+        "crash_date": "2023-12-10",
+        "stated_state": "Jharkhand",
+        "spatial_state": "Chhattisgarh",
+        "location": "Mulmula",
+        "latitude": 21.924685,
+        "longitude": 82.353687,
+        "killed": 5,
+        "distance_to_stated_state_km": 179.65,
+        "reason": "Spatial mismatch > 25 km (not J&K -> Ladakh boundary change); flagged for manual check."
+      },
+      {
+        "s_no": 1336,
+        "crash_date": "2022-11-16",
+        "stated_state": "Madhya Pradesh",
+        "spatial_state": "Uttar Pradesh",
+        "location": "Gajner",
+        "latitude": 26.284292,
+        "longitude": 80.066023,
+        "killed": 2,
+        "distance_to_stated_state_km": 91.04,
+        "reason": "Spatial mismatch > 25 km (not J&K -> Ladakh boundary change); flagged for manual check."
+      },
+      {
+        "s_no": 101,
+        "crash_date": "2022-01-23",
+        "stated_state": "Bihar",
+        "spatial_state": "Uttar Pradesh",
+        "location": "Bahadurpur",
+        "latitude": 25.192411,
+        "longitude": 82.827055,
+        "killed": 2,
+        "distance_to_stated_state_km": 51.68,
+        "reason": "Spatial mismatch > 25 km (not J&K -> Ladakh boundary change); flagged for manual check."
+      },
+      {
+        "s_no": 2121,
+        "crash_date": "2023-05-14",
+        "stated_state": "Uttar Pradesh",
+        "spatial_state": "Haryana",
+        "location": "Sector 106",
+        "latitude": 28.49618,
+        "longitude": 77.002533,
+        "killed": 2,
+        "distance_to_stated_state_km": 29.36,
+        "reason": "Spatial mismatch > 25 km (not J&K -> Ladakh boundary change); flagged for manual check."
+      },
+      {
+        "s_no": 2363,
+        "crash_date": "2023-07-05",
+        "stated_state": "Uttar Pradesh",
+        "spatial_state": "Haryana",
+        "location": "Jharsa",
+        "latitude": 28.446435,
+        "longitude": 77.05158,
+        "killed": 4,
+        "distance_to_stated_state_km": 26.9,
+        "reason": "Spatial mismatch > 25 km (not J&K -> Ladakh boundary change); flagged for manual check."
+      }
+    ],
+    "proxy_locations_in_all_rows_count": 29,
+    "proxy_locations_in_base_count": 29,
+    "with_proxy_locations": {
+      "input_crashes": 2892,
+      "default_params": {
+        "eps_km": 15,
+        "min_samples": 10
+      },
+      "default_cluster_count": 27,
+      "default_clustered_crashes": 1272,
+      "default_noise_crashes": 1620,
+      "default_top_15_clusters": [
+        {
+          "cluster_id": 12,
+          "crashes": 177,
+          "killed": 267,
+          "injured": 313,
+          "proxy_locations_in_cluster": 3,
+          "centroid_lat": 28.5664,
+          "centroid_lon": 77.2056,
+          "dominant_spatial_state": "Delhi",
+          "most_common_location": "Alipur"
+        },
+        {
+          "cluster_id": 7,
+          "crashes": 98,
+          "killed": 140,
+          "injured": 148,
+          "proxy_locations_in_cluster": 1,
+          "centroid_lat": 18.5545,
+          "centroid_lon": 73.8517,
+          "dominant_spatial_state": "Maharashtra",
+          "most_common_location": "Bhosari"
+        },
+        {
+          "cluster_id": 11,
+          "crashes": 96,
+          "killed": 134,
+          "injured": 141,
+          "proxy_locations_in_cluster": 1,
+          "centroid_lat": 19.9869,
+          "centroid_lon": 73.7932,
+          "dominant_spatial_state": "Maharashtra",
+          "most_common_location": "Mumbai Naka"
+        },
+        {
+          "cluster_id": 6,
+          "crashes": 84,
+          "killed": 116,
+          "injured": 49,
+          "proxy_locations_in_cluster": 1,
+          "centroid_lat": 12.9941,
+          "centroid_lon": 77.5878,
+          "dominant_spatial_state": "Karnataka",
+          "most_common_location": "Bellandur"
+        },
+        {
+          "cluster_id": 13,
+          "crashes": 82,
+          "killed": 104,
+          "injured": 55,
+          "proxy_locations_in_cluster": 4,
+          "centroid_lat": 22.5635,
+          "centroid_lon": 88.3727,
+          "dominant_spatial_state": "West Bengal",
+          "most_common_location": "SSKM Hospital"
+        },
+        {
+          "cluster_id": 9,
+          "crashes": 80,
+          "killed": 110,
+          "injured": 166,
+          "proxy_locations_in_cluster": 4,
+          "centroid_lat": 22.6785,
+          "centroid_lon": 75.8501,
+          "dominant_spatial_state": "Madhya Pradesh",
+          "most_common_location": "Manpur"
+        },
+        {
+          "cluster_id": 1,
+          "crashes": 78,
+          "killed": 112,
+          "injured": 58,
+          "proxy_locations_in_cluster": 1,
+          "centroid_lat": 12.9878,
+          "centroid_lon": 80.1498,
+          "dominant_spatial_state": "Tamil Nadu",
+          "most_common_location": "Sholavaram"
+        },
+        {
+          "cluster_id": 5,
+          "crashes": 72,
+          "killed": 107,
+          "injured": 153,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 19.1295,
+          "centroid_lon": 72.9529,
+          "dominant_spatial_state": "Maharashtra",
+          "most_common_location": "Marol"
+        },
+        {
+          "cluster_id": 18,
+          "crashes": 64,
+          "killed": 80,
+          "injured": 42,
+          "proxy_locations_in_cluster": 2,
+          "centroid_lat": 30.6866,
+          "centroid_lon": 76.7534,
+          "dominant_spatial_state": "Punjab",
+          "most_common_location": "Lalru"
+        },
+        {
+          "cluster_id": 15,
+          "crashes": 57,
+          "killed": 87,
+          "injured": 62,
+          "proxy_locations_in_cluster": 1,
+          "centroid_lat": 23.2605,
+          "centroid_lon": 77.424,
+          "dominant_spatial_state": "Madhya Pradesh",
+          "most_common_location": "Gunga"
+        },
+        {
+          "cluster_id": 20,
+          "crashes": 50,
+          "killed": 85,
+          "injured": 82,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 17.4186,
+          "centroid_lon": 78.4426,
+          "dominant_spatial_state": "Telangana",
+          "most_common_location": "Shamshabad"
+        },
+        {
+          "cluster_id": 3,
+          "crashes": 45,
+          "killed": 68,
+          "injured": 35,
+          "proxy_locations_in_cluster": 4,
+          "centroid_lat": 17.7493,
+          "centroid_lon": 83.2038,
+          "dominant_spatial_state": "Andhra Pradesh",
+          "most_common_location": "Aganampudi"
+        },
+        {
+          "cluster_id": 0,
+          "crashes": 31,
+          "killed": 44,
+          "injured": 23,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 15.4401,
+          "centroid_lon": 73.9026,
+          "dominant_spatial_state": "Goa",
+          "most_common_location": "Navelim"
+        },
+        {
+          "cluster_id": 10,
+          "crashes": 30,
+          "killed": 45,
+          "injured": 30,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 23.0411,
+          "centroid_lon": 72.5722,
+          "dominant_spatial_state": "Gujarat",
+          "most_common_location": "Karnavati Club"
+        },
+        {
+          "cluster_id": 21,
+          "crashes": 30,
+          "killed": 37,
+          "injured": 26,
+          "proxy_locations_in_cluster": 1,
+          "centroid_lat": 21.1243,
+          "centroid_lon": 79.0505,
+          "dominant_spatial_state": "Maharashtra",
+          "most_common_location": "Awadh Hospital"
+        }
+      ],
+      "sensitivity_grid": [
+        {
+          "eps_km": 5,
+          "min_samples": 5,
+          "n_clusters": 51,
+          "clustered_crashes": 948,
+          "clustered_pct": 32.78,
+          "noise_crashes": 1944,
+          "noise_pct": 67.22,
+          "largest_cluster_size": 82,
+          "largest_cluster_pct_of_input": 2.84
+        },
+        {
+          "eps_km": 5,
+          "min_samples": 10,
+          "n_clusters": 16,
+          "clustered_crashes": 536,
+          "clustered_pct": 18.53,
+          "noise_crashes": 2356,
+          "noise_pct": 81.47,
+          "largest_cluster_size": 81,
+          "largest_cluster_pct_of_input": 2.8
+        },
+        {
+          "eps_km": 5,
+          "min_samples": 15,
+          "n_clusters": 9,
+          "clustered_crashes": 329,
+          "clustered_pct": 11.38,
+          "noise_crashes": 2563,
+          "noise_pct": 88.62,
+          "largest_cluster_size": 80,
+          "largest_cluster_pct_of_input": 2.77
+        },
+        {
+          "eps_km": 5,
+          "min_samples": 20,
+          "n_clusters": 5,
+          "clustered_crashes": 228,
+          "clustered_pct": 7.88,
+          "noise_crashes": 2664,
+          "noise_pct": 92.12,
+          "largest_cluster_size": 76,
+          "largest_cluster_pct_of_input": 2.63
+        },
+        {
+          "eps_km": 10,
+          "min_samples": 5,
+          "n_clusters": 46,
+          "clustered_crashes": 1285,
+          "clustered_pct": 44.43,
+          "noise_crashes": 1607,
+          "noise_pct": 55.57,
+          "largest_cluster_size": 164,
+          "largest_cluster_pct_of_input": 5.67
+        },
+        {
+          "eps_km": 10,
+          "min_samples": 10,
+          "n_clusters": 23,
+          "clustered_crashes": 1042,
+          "clustered_pct": 36.03,
+          "noise_crashes": 1850,
+          "noise_pct": 63.97,
+          "largest_cluster_size": 152,
+          "largest_cluster_pct_of_input": 5.26
+        },
+        {
+          "eps_km": 10,
+          "min_samples": 15,
+          "n_clusters": 15,
+          "clustered_crashes": 872,
+          "clustered_pct": 30.15,
+          "noise_crashes": 2020,
+          "noise_pct": 69.85,
+          "largest_cluster_size": 140,
+          "largest_cluster_pct_of_input": 4.84
+        },
+        {
+          "eps_km": 10,
+          "min_samples": 20,
+          "n_clusters": 14,
+          "clustered_crashes": 795,
+          "clustered_pct": 27.49,
+          "noise_crashes": 2097,
+          "noise_pct": 72.51,
+          "largest_cluster_size": 135,
+          "largest_cluster_pct_of_input": 4.67
+        },
+        {
+          "eps_km": 15,
+          "min_samples": 5,
+          "n_clusters": 60,
+          "clustered_crashes": 1562,
+          "clustered_pct": 54.01,
+          "noise_crashes": 1330,
+          "noise_pct": 45.99,
+          "largest_cluster_size": 191,
+          "largest_cluster_pct_of_input": 6.6
+        },
+        {
+          "eps_km": 15,
+          "min_samples": 10,
+          "n_clusters": 27,
+          "clustered_crashes": 1272,
+          "clustered_pct": 43.98,
+          "noise_crashes": 1620,
+          "noise_pct": 56.02,
+          "largest_cluster_size": 177,
+          "largest_cluster_pct_of_input": 6.12
+        },
+        {
+          "eps_km": 15,
+          "min_samples": 15,
+          "n_clusters": 20,
+          "clustered_crashes": 1142,
+          "clustered_pct": 39.49,
+          "noise_crashes": 1750,
+          "noise_pct": 60.51,
+          "largest_cluster_size": 167,
+          "largest_cluster_pct_of_input": 5.77
+        },
+        {
+          "eps_km": 15,
+          "min_samples": 20,
+          "n_clusters": 15,
+          "clustered_crashes": 1012,
+          "clustered_pct": 34.99,
+          "noise_crashes": 1880,
+          "noise_pct": 65.01,
+          "largest_cluster_size": 164,
+          "largest_cluster_pct_of_input": 5.67
+        },
+        {
+          "eps_km": 25,
+          "min_samples": 5,
+          "n_clusters": 72,
+          "clustered_crashes": 1995,
+          "clustered_pct": 68.98,
+          "noise_crashes": 897,
+          "noise_pct": 31.02,
+          "largest_cluster_size": 206,
+          "largest_cluster_pct_of_input": 7.12
+        },
+        {
+          "eps_km": 25,
+          "min_samples": 10,
+          "n_clusters": 29,
+          "clustered_crashes": 1550,
+          "clustered_pct": 53.6,
+          "noise_crashes": 1342,
+          "noise_pct": 46.4,
+          "largest_cluster_size": 203,
+          "largest_cluster_pct_of_input": 7.02
+        },
+        {
+          "eps_km": 25,
+          "min_samples": 15,
+          "n_clusters": 24,
+          "clustered_crashes": 1420,
+          "clustered_pct": 49.1,
+          "noise_crashes": 1472,
+          "noise_pct": 50.9,
+          "largest_cluster_size": 195,
+          "largest_cluster_pct_of_input": 6.74
+        },
+        {
+          "eps_km": 25,
+          "min_samples": 20,
+          "n_clusters": 20,
+          "clustered_crashes": 1307,
+          "clustered_pct": 45.19,
+          "noise_crashes": 1585,
+          "noise_pct": 54.81,
+          "largest_cluster_size": 188,
+          "largest_cluster_pct_of_input": 6.5
+        },
+        {
+          "eps_km": 50,
+          "min_samples": 5,
+          "n_clusters": 42,
+          "clustered_crashes": 2654,
+          "clustered_pct": 91.77,
+          "noise_crashes": 238,
+          "noise_pct": 8.23,
+          "largest_cluster_size": 765,
+          "largest_cluster_pct_of_input": 26.45
+        },
+        {
+          "eps_km": 50,
+          "min_samples": 10,
+          "n_clusters": 34,
+          "clustered_crashes": 2347,
+          "clustered_pct": 81.15,
+          "noise_crashes": 545,
+          "noise_pct": 18.85,
+          "largest_cluster_size": 587,
+          "largest_cluster_pct_of_input": 20.3
+        },
+        {
+          "eps_km": 50,
+          "min_samples": 15,
+          "n_clusters": 26,
+          "clustered_crashes": 2062,
+          "clustered_pct": 71.3,
+          "noise_crashes": 830,
+          "noise_pct": 28.7,
+          "largest_cluster_size": 470,
+          "largest_cluster_pct_of_input": 16.25
+        },
+        {
+          "eps_km": 50,
+          "min_samples": 20,
+          "n_clusters": 23,
+          "clustered_crashes": 1847,
+          "clustered_pct": 63.87,
+          "noise_crashes": 1045,
+          "noise_pct": 36.13,
+          "largest_cluster_size": 318,
+          "largest_cluster_pct_of_input": 11.0
+        }
+      ]
+    },
+    "without_proxy_locations": {
+      "input_crashes": 2863,
+      "default_params": {
+        "eps_km": 15,
+        "min_samples": 10
+      },
+      "default_cluster_count": 27,
+      "default_clustered_crashes": 1248,
+      "default_noise_crashes": 1615,
+      "default_top_15_clusters": [
+        {
+          "cluster_id": 12,
+          "crashes": 174,
+          "killed": 260,
+          "injured": 309,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 28.5659,
+          "centroid_lon": 77.2056,
+          "dominant_spatial_state": "Delhi",
+          "most_common_location": "Alipur"
+        },
+        {
+          "cluster_id": 7,
+          "crashes": 96,
+          "killed": 134,
+          "injured": 143,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 18.5531,
+          "centroid_lon": 73.8483,
+          "dominant_spatial_state": "Maharashtra",
+          "most_common_location": "Bhosari"
+        },
+        {
+          "cluster_id": 11,
+          "crashes": 95,
+          "killed": 133,
+          "injured": 141,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 19.9866,
+          "centroid_lon": 73.7928,
+          "dominant_spatial_state": "Maharashtra",
+          "most_common_location": "Mumbai Naka"
+        },
+        {
+          "cluster_id": 6,
+          "crashes": 83,
+          "killed": 115,
+          "injured": 48,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 12.9936,
+          "centroid_lon": 77.5878,
+          "dominant_spatial_state": "Karnataka",
+          "most_common_location": "Bellandur"
+        },
+        {
+          "cluster_id": 13,
+          "crashes": 78,
+          "killed": 100,
+          "injured": 55,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 22.5643,
+          "centroid_lon": 88.3739,
+          "dominant_spatial_state": "West Bengal",
+          "most_common_location": "Kalakar Street"
+        },
+        {
+          "cluster_id": 1,
+          "crashes": 77,
+          "killed": 111,
+          "injured": 58,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 12.9884,
+          "centroid_lon": 80.149,
+          "dominant_spatial_state": "Tamil Nadu",
+          "most_common_location": "Sholavaram"
+        },
+        {
+          "cluster_id": 9,
+          "crashes": 76,
+          "killed": 106,
+          "injured": 161,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 22.6753,
+          "centroid_lon": 75.8511,
+          "dominant_spatial_state": "Madhya Pradesh",
+          "most_common_location": "Manpur"
+        },
+        {
+          "cluster_id": 5,
+          "crashes": 72,
+          "killed": 107,
+          "injured": 153,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 19.1295,
+          "centroid_lon": 72.9529,
+          "dominant_spatial_state": "Maharashtra",
+          "most_common_location": "Marol"
+        },
+        {
+          "cluster_id": 18,
+          "crashes": 62,
+          "killed": 78,
+          "injured": 42,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 30.6881,
+          "centroid_lon": 76.7528,
+          "dominant_spatial_state": "Punjab",
+          "most_common_location": "Lalru"
+        },
+        {
+          "cluster_id": 15,
+          "crashes": 56,
+          "killed": 86,
+          "injured": 62,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 23.2604,
+          "centroid_lon": 77.4247,
+          "dominant_spatial_state": "Madhya Pradesh",
+          "most_common_location": "Gunga"
+        },
+        {
+          "cluster_id": 20,
+          "crashes": 50,
+          "killed": 85,
+          "injured": 82,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 17.4186,
+          "centroid_lon": 78.4426,
+          "dominant_spatial_state": "Telangana",
+          "most_common_location": "Shamshabad"
+        },
+        {
+          "cluster_id": 3,
+          "crashes": 41,
+          "killed": 61,
+          "injured": 29,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 17.7516,
+          "centroid_lon": 83.1991,
+          "dominant_spatial_state": "Andhra Pradesh",
+          "most_common_location": "Aganampudi"
+        },
+        {
+          "cluster_id": 0,
+          "crashes": 31,
+          "killed": 44,
+          "injured": 23,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 15.4401,
+          "centroid_lon": 73.9026,
+          "dominant_spatial_state": "Goa",
+          "most_common_location": "Navelim"
+        },
+        {
+          "cluster_id": 10,
+          "crashes": 30,
+          "killed": 45,
+          "injured": 30,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 23.0411,
+          "centroid_lon": 72.5722,
+          "dominant_spatial_state": "Gujarat",
+          "most_common_location": "Karnavati Club"
+        },
+        {
+          "cluster_id": 21,
+          "crashes": 29,
+          "killed": 36,
+          "injured": 26,
+          "proxy_locations_in_cluster": 0,
+          "centroid_lat": 21.1221,
+          "centroid_lon": 79.0496,
+          "dominant_spatial_state": "Maharashtra",
+          "most_common_location": "Awasthi Nagar"
+        }
+      ],
+      "sensitivity_grid": [
+        {
+          "eps_km": 5,
+          "min_samples": 5,
+          "n_clusters": 50,
+          "clustered_crashes": 912,
+          "clustered_pct": 31.85,
+          "noise_crashes": 1951,
+          "noise_pct": 68.15,
+          "largest_cluster_size": 81,
+          "largest_cluster_pct_of_input": 2.83
+        },
+        {
+          "eps_km": 5,
+          "min_samples": 10,
+          "n_clusters": 16,
+          "clustered_crashes": 513,
+          "clustered_pct": 17.92,
+          "noise_crashes": 2350,
+          "noise_pct": 82.08,
+          "largest_cluster_size": 80,
+          "largest_cluster_pct_of_input": 2.79
+        },
+        {
+          "eps_km": 5,
+          "min_samples": 15,
+          "n_clusters": 9,
+          "clustered_crashes": 314,
+          "clustered_pct": 10.97,
+          "noise_crashes": 2549,
+          "noise_pct": 89.03,
+          "largest_cluster_size": 79,
+          "largest_cluster_pct_of_input": 2.76
+        },
+        {
+          "eps_km": 5,
+          "min_samples": 20,
+          "n_clusters": 5,
+          "clustered_crashes": 218,
+          "clustered_pct": 7.61,
+          "noise_crashes": 2645,
+          "noise_pct": 92.39,
+          "largest_cluster_size": 75,
+          "largest_cluster_pct_of_input": 2.62
+        },
+        {
+          "eps_km": 10,
+          "min_samples": 5,
+          "n_clusters": 46,
+          "clustered_crashes": 1258,
+          "clustered_pct": 43.94,
+          "noise_crashes": 1605,
+          "noise_pct": 56.06,
+          "largest_cluster_size": 161,
+          "largest_cluster_pct_of_input": 5.62
+        },
+        {
+          "eps_km": 10,
+          "min_samples": 10,
+          "n_clusters": 23,
+          "clustered_crashes": 1019,
+          "clustered_pct": 35.59,
+          "noise_crashes": 1844,
+          "noise_pct": 64.41,
+          "largest_cluster_size": 149,
+          "largest_cluster_pct_of_input": 5.2
+        },
+        {
+          "eps_km": 10,
+          "min_samples": 15,
+          "n_clusters": 15,
+          "clustered_crashes": 848,
+          "clustered_pct": 29.62,
+          "noise_crashes": 2015,
+          "noise_pct": 70.38,
+          "largest_cluster_size": 137,
+          "largest_cluster_pct_of_input": 4.79
+        },
+        {
+          "eps_km": 10,
+          "min_samples": 20,
+          "n_clusters": 14,
+          "clustered_crashes": 755,
+          "clustered_pct": 26.37,
+          "noise_crashes": 2108,
+          "noise_pct": 73.63,
+          "largest_cluster_size": 119,
+          "largest_cluster_pct_of_input": 4.16
+        },
+        {
+          "eps_km": 15,
+          "min_samples": 5,
+          "n_clusters": 60,
+          "clustered_crashes": 1536,
+          "clustered_pct": 53.65,
+          "noise_crashes": 1327,
+          "noise_pct": 46.35,
+          "largest_cluster_size": 188,
+          "largest_cluster_pct_of_input": 6.57
+        },
+        {
+          "eps_km": 15,
+          "min_samples": 10,
+          "n_clusters": 27,
+          "clustered_crashes": 1248,
+          "clustered_pct": 43.59,
+          "noise_crashes": 1615,
+          "noise_pct": 56.41,
+          "largest_cluster_size": 174,
+          "largest_cluster_pct_of_input": 6.08
+        },
+        {
+          "eps_km": 15,
+          "min_samples": 15,
+          "n_clusters": 20,
+          "clustered_crashes": 1116,
+          "clustered_pct": 38.98,
+          "noise_crashes": 1747,
+          "noise_pct": 61.02,
+          "largest_cluster_size": 164,
+          "largest_cluster_pct_of_input": 5.73
+        },
+        {
+          "eps_km": 15,
+          "min_samples": 20,
+          "n_clusters": 15,
+          "clustered_crashes": 988,
+          "clustered_pct": 34.51,
+          "noise_crashes": 1875,
+          "noise_pct": 65.49,
+          "largest_cluster_size": 161,
+          "largest_cluster_pct_of_input": 5.62
+        },
+        {
+          "eps_km": 25,
+          "min_samples": 5,
+          "n_clusters": 71,
+          "clustered_crashes": 1963,
+          "clustered_pct": 68.56,
+          "noise_crashes": 900,
+          "noise_pct": 31.44,
+          "largest_cluster_size": 203,
+          "largest_cluster_pct_of_input": 7.09
+        },
+        {
+          "eps_km": 25,
+          "min_samples": 10,
+          "n_clusters": 28,
+          "clustered_crashes": 1513,
+          "clustered_pct": 52.85,
+          "noise_crashes": 1350,
+          "noise_pct": 47.15,
+          "largest_cluster_size": 200,
+          "largest_cluster_pct_of_input": 6.99
+        },
+        {
+          "eps_km": 25,
+          "min_samples": 15,
+          "n_clusters": 24,
+          "clustered_crashes": 1395,
+          "clustered_pct": 48.73,
+          "noise_crashes": 1468,
+          "noise_pct": 51.27,
+          "largest_cluster_size": 192,
+          "largest_cluster_pct_of_input": 6.71
+        },
+        {
+          "eps_km": 25,
+          "min_samples": 20,
+          "n_clusters": 20,
+          "clustered_crashes": 1283,
+          "clustered_pct": 44.81,
+          "noise_crashes": 1580,
+          "noise_pct": 55.19,
+          "largest_cluster_size": 185,
+          "largest_cluster_pct_of_input": 6.46
+        },
+        {
+          "eps_km": 50,
+          "min_samples": 5,
+          "n_clusters": 42,
+          "clustered_crashes": 2625,
+          "clustered_pct": 91.69,
+          "noise_crashes": 238,
+          "noise_pct": 8.31,
+          "largest_cluster_size": 756,
+          "largest_cluster_pct_of_input": 26.41
+        },
+        {
+          "eps_km": 50,
+          "min_samples": 10,
+          "n_clusters": 34,
+          "clustered_crashes": 2317,
+          "clustered_pct": 80.93,
+          "noise_crashes": 546,
+          "noise_pct": 19.07,
+          "largest_cluster_size": 577,
+          "largest_cluster_pct_of_input": 20.15
+        },
+        {
+          "eps_km": 50,
+          "min_samples": 15,
+          "n_clusters": 26,
+          "clustered_crashes": 2031,
+          "clustered_pct": 70.94,
+          "noise_crashes": 832,
+          "noise_pct": 29.06,
+          "largest_cluster_size": 459,
+          "largest_cluster_pct_of_input": 16.03
+        },
+        {
+          "eps_km": 50,
+          "min_samples": 20,
+          "n_clusters": 23,
+          "clustered_crashes": 1819,
+          "clustered_pct": 63.53,
+          "noise_crashes": 1044,
+          "noise_pct": 36.47,
+          "largest_cluster_size": 316,
+          "largest_cluster_pct_of_input": 11.04
+        }
+      ]
+    }
+  }
+}

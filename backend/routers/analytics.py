@@ -398,6 +398,24 @@ def get_associations() -> dict[str, Any]:
     }
 
 
+@router.get("/boundaries")
+def get_boundaries() -> dict[str, Any]:
+    """Return post-2020 official-outline India state/UT GeoJSON (36 polygons, separate Ladakh)."""
+    p3 = store.get_json("phase3_spatial_report.json", from_reports=True)
+    geojson = store.get_json("india_states_boundaries.geojson")
+    return {
+        "source": p3["boundary_source"]["name"],
+        "years": "Post-2020 (commit 2022-09-08)",
+        "record_count": len(geojson.get("features", [])),
+        "crs": "EPSG:4326",
+        "limitations": [
+            "Simplified at 500 m topology-preserving tolerance for web rendering.",
+            "Separates Ladakh and Jammu and Kashmir; merges Dadra and Nagar Haveli and Daman and Diu.",
+        ],
+        "geojson": geojson,
+    }
+
+
 @router.get("/choropleth")
 def get_choropleth(
     metric: Literal[

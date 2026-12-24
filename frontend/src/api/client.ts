@@ -69,6 +69,8 @@ export interface DistributionsResponse {
     road_type?: DistributionItem[];
     crash_type?: DistributionItem[];
     vehicle_1?: DistributionItem[];
+    vehicle_object_2_top12?: DistributionItem[];
+    gender?: DistributionItem[];
     state_top15?: DistributionItem[];
     crash_weekday?: DistributionItem[];
     day_type?: DistributionItem[];
@@ -168,4 +170,326 @@ export function fetchDistributions(filters: PrimaryFilters): Promise<Distributio
 export function buildExportUrl(filters: PrimaryFilters): string {
   const qs = filtersToApiQuery(filters);
   return qs ? `/api/export?${qs}` : "/api/export";
+}
+
+// --- Phase 7 types & fetch helpers ---
+
+export interface CrashFeatureProperties {
+  s_no: number;
+  crash_date: string;
+  crash_month: string;
+  crash_weekday: string;
+  state: string;
+  spatial_state: string;
+  spatial_state_match: boolean;
+  location: string;
+  is_million_plus_city: boolean;
+  road_type: string;
+  crash_type: string;
+  vehicle_1: string;
+  vehicle_object_2: string;
+  killed: number;
+  injured: number;
+  fatality_band: string;
+  is_2021_crash: boolean;
+  is_possible_duplicate: boolean;
+  is_proxy_location: boolean;
+  proxy_location_keyword: string | null;
+}
+
+export interface CrashFeature {
+  type: "Feature";
+  geometry: { type: "Point"; coordinates: [number, number] };
+  properties: CrashFeatureProperties;
+}
+
+export interface CrashesGeoJsonResponse {
+  type: "FeatureCollection";
+  source: string;
+  years: string;
+  record_count: number;
+  returned_count: number;
+  crs: string;
+  limitations: string[];
+  features: CrashFeature[];
+}
+
+export interface TrendsResponse {
+  source: string;
+  years: string;
+  record_count: number;
+  datasets: {
+    primary: {
+      source: string;
+      years: string;
+      record_count: number;
+      limitations: string[];
+      monthly_series: Array<{
+        year_month: string;
+        crashes: number;
+        killed: number;
+        injured: number;
+        is_partial_month: boolean;
+      }>;
+    };
+    national: {
+      source: string;
+      years: string;
+      record_count: number;
+      limitations: string[];
+      series: Array<{
+        year: number;
+        years_since_previous: number | null;
+        has_gap_from_previous: boolean;
+        accidents: number;
+        killed: number;
+        injured: number;
+        accidents_per_lakh_pop: number | null;
+        accidents_per_10k_vehicles: number | null;
+        killed_per_lakh_pop: number | null;
+      }>;
+    };
+    time_of_day: {
+      source: string;
+      years: string;
+      record_count: number;
+      limitations: string[];
+      day_vs_night: {
+        day_06_18_accidents: number;
+        day_06_18_share_pct: number;
+        night_18_06_accidents: number;
+        night_18_06_share_pct: number;
+      };
+      band_totals: Array<{
+        band: string;
+        is_day: boolean;
+        accidents: number;
+        share_pct: number;
+      }>;
+    };
+    monthly_stl: {
+      source: string;
+      years: string;
+      record_count: number;
+      limitations: string[];
+      trend_strength: number;
+      seasonal_strength: number;
+      peak_month_by_mean: { month: string; mean_accidents: number; seasonal_index: number };
+      trough_month_by_mean: { month: string; mean_accidents: number; seasonal_index: number };
+      monthly_profile: Array<{
+        month_num: number;
+        month: string;
+        mean_accidents: number;
+        seasonal_index: number;
+      }>;
+      stl_series: Array<{
+        date: string;
+        observed: number;
+        trend: number;
+        seasonal: number;
+        residual: number;
+      }>;
+    };
+  };
+}
+
+export interface AssociationsResponse {
+  source: string;
+  years: string;
+  record_count: number;
+  limitations: string[];
+  associations: Record<
+    string,
+    {
+      variables?: [string, string];
+      test?: string;
+      n?: number;
+      chi2?: number;
+      dof?: number;
+      h_stat?: number;
+      u_stat?: number;
+      p_value: number;
+      p_display: string;
+      cramers_v?: number;
+      interpretation?: string;
+      note?: string;
+      groups?: Array<{
+        group: string;
+        n: number;
+        mean: number;
+        median: number;
+        max: number;
+      }>;
+    }
+  >;
+}
+
+export interface BoundariesResponse {
+  source: string;
+  years: string;
+  record_count: number;
+  crs: string;
+  limitations: string[];
+  geojson: GeoJSON.FeatureCollection;
+}
+
+export interface ChoroplethResponse {
+  source: string;
+  years: string;
+  record_count: number;
+  selected_metric: string;
+  selected_year: number;
+  value_field: string;
+  limitations: string[];
+  combined_units_notes: Record<string, string>;
+  rows: Array<Record<string, string | number | boolean | null>>;
+  geojson?: GeoJSON.FeatureCollection;
+}
+
+export interface HotspotsResponse {
+  title: string;
+  source: string;
+  years: string;
+  record_count: number;
+  limitations: string[];
+  params: {
+    eps_km: number;
+    min_samples: number;
+    exclude_proxy_locations: boolean;
+    exclude_duplicates: boolean;
+    include_2021: boolean;
+  };
+  explained_boundary_changes_kept: number;
+  excluded_mismatch_count: number;
+  excluded_for_manual_check: Array<{
+    s_no: number;
+    crash_date: string;
+    stated_state: string;
+    spatial_state: string;
+    location: string;
+    distance_to_stated_state_km: number;
+  }>;
+  proxy_locations_in_dataset: number;
+  cluster_count: number;
+  clustered_crashes: number;
+  noise_crashes: number;
+  clusters: Array<{
+    cluster_id: number;
+    crashes: number;
+    killed: number;
+    injured: number;
+    proxy_locations_in_cluster: number;
+    centroid_lat: number;
+    centroid_lon: number;
+    dominant_spatial_state: string;
+    most_common_location: string;
+  }>;
+}
+
+export interface QualityResponse {
+  source: string;
+  years: string;
+  record_count: number;
+  quality_report: {
+    raw_files_untouched: boolean;
+    skipped_optional_demo: string;
+    excluded_file: string;
+    datasets: {
+      news_crashes: {
+        before: Record<string, unknown>;
+        after: Record<string, unknown>;
+        totals_with_vs_without_duplicates: {
+          with_duplicates: { crashes: number; total_killed: number; total_injured: number };
+          without_duplicates: { crashes: number; total_killed: number; total_injured: number };
+          difference_removed: { crashes: number; total_killed: number; total_injured: number };
+        };
+      };
+      ra2019_state_rates: {
+        before: { rows: number };
+        after: { rows: number; rows_removed_total_summary: number };
+      };
+      national_trends: {
+        before: { rows: number; years_recorded: number[] };
+        after: { rows_interpolated_or_added: number; missing_columns_in_2017_retained: string[] };
+      };
+      monthly_2001_2014: {
+        after: { state_changes: Record<string, { new_value: string; rows_changed: number }> };
+      };
+    };
+  };
+  spatial_summary: {
+    boundary_source: { name: string; repository: string; commit_sha: string; commit_date_utc: string };
+    crs: { storage_crs: string; metric_crs: string; metric_crs_name: string };
+    join_summary: Record<string, number | boolean>;
+    mismatches: Array<{
+      s_no: number;
+      crash_date: string;
+      stated_state: string;
+      spatial_state: string;
+      location: string;
+      distance_to_stated_state_km: number | null;
+    }>;
+  };
+  proxy_locations_flagged: {
+    count: number;
+    keyword_counts: Record<string, number>;
+    rows: Array<{
+      s_no: number;
+      crash_date: string;
+      state: string;
+      spatial_state: string;
+      location: string;
+      keyword: string;
+      killed: number;
+    }>;
+  };
+}
+
+export function fetchCrashes(filters: PrimaryFilters, limit = 3000): Promise<CrashesGeoJsonResponse> {
+  const qs = filtersToApiQuery(filters);
+  const sep = qs ? `${qs}&limit=${limit}` : `limit=${limit}`;
+  return fetchJson<CrashesGeoJsonResponse>(`/api/crashes?${sep}`);
+}
+
+export function fetchTrends(): Promise<TrendsResponse> {
+  return fetchJson<TrendsResponse>("/api/trends");
+}
+
+export function fetchAssociations(): Promise<AssociationsResponse> {
+  return fetchJson<AssociationsResponse>("/api/associations");
+}
+
+export function fetchBoundaries(): Promise<BoundariesResponse> {
+  return fetchJson<BoundariesResponse>("/api/boundaries");
+}
+
+export function fetchChoropleth(
+  metric: string,
+  year: number,
+  includeGeometry = true
+): Promise<ChoroplethResponse> {
+  return fetchJson<ChoroplethResponse>(
+    `/api/choropleth?metric=${encodeURIComponent(metric)}&year=${year}&include_geometry=${includeGeometry}`
+  );
+}
+
+export function fetchHotspots(
+  epsKm: number,
+  minSamples: number,
+  excludeProxyLocations: boolean,
+  excludeDuplicates: boolean,
+  include2021: boolean
+): Promise<HotspotsResponse> {
+  const params = new URLSearchParams({
+    eps_km: String(epsKm),
+    min_samples: String(minSamples),
+    exclude_proxy_locations: String(excludeProxyLocations),
+    exclude_duplicates: String(excludeDuplicates),
+    include_2021: String(include2021),
+  });
+  return fetchJson<HotspotsResponse>(`/api/hotspots?${params.toString()}`);
+}
+
+export function fetchQuality(): Promise<QualityResponse> {
+  return fetchJson<QualityResponse>("/api/quality");
 }

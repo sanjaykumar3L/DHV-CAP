@@ -111,6 +111,17 @@ def test_associations_endpoint_p_display_and_city_bias_note():
     assert "reporting bias" in city_interp
 
 
+def test_boundaries_endpoint_separate_ladakh():
+    resp = client.get("/api/boundaries")
+    assert resp.status_code == 200
+    body = resp.json()
+    _assert_envelope(body)
+    assert body["record_count"] == 36
+    names = {f["properties"]["state_ut"] for f in body["geojson"]["features"]}
+    assert "Ladakh" in names
+    assert "Jammu and Kashmir" in names
+
+
 def test_choropleth_endpoint_and_2019_km_validation():
     resp = client.get("/api/choropleth?metric=rate_per_lakh_pop&year=2019")
     assert resp.status_code == 200

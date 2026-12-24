@@ -11,65 +11,28 @@ import {
 } from "./api/client";
 import { FilterBar } from "./components/FilterBar";
 import { ThemeSelect } from "./components/ThemeSelect";
+import { ConditionsPage } from "./pages/ConditionsPage";
+import { DataMethodsPage } from "./pages/DataMethodsPage";
+import { ExplorePage } from "./pages/ExplorePage";
+import { MapPage } from "./pages/MapPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { TimePage } from "./pages/TimePage";
 
 interface NavItem {
   id: string;
   label: string;
-  phase: string;
-  description: string;
+  usesPrimaryFilters: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  {
-    id: "overview",
-    label: "Overview",
-    phase: "Phase 6 Active",
-    description: "Headline figures and distributions from reported fatal crashes.",
-  },
-  {
-    id: "time",
-    label: "Time",
-    phase: "Planned in Phase 7",
-    description:
-      "Long-term national totals (1970, 1980, 1990, 1994–2017 with honest gaps), monthly seasonality and STL decomposition (2001–2014), and 3-hour time-of-day bands kept strictly separate by dataset.",
-  },
-  {
-    id: "map",
-    label: "Map",
-    phase: "Planned in Phase 7",
-    description:
-      "Interactive MapLibre GL and deck.gl view with points, city-level clusters of reported fatal crashes (with/without proxy locations), official 2016–2019 state-rate choropleth, and crash detail panel.",
-  },
-  {
-    id: "conditions",
-    label: "Conditions",
-    phase: "Planned in Phase 7",
-    description:
-      "Road type (NH / SH / OR), vehicle category, crash type, and CO3 statistical association tests (p < 0.001 formatting, reporting-bias notes). Missing parameters remain reported as not available.",
-  },
-  {
-    id: "explore",
-    label: "Explore",
-    phase: "Planned in Phase 7",
-    description:
-      "Pick variables and view only statistically and perceptually suitable chart types.",
-  },
-  {
-    id: "evaluation-lab",
-    label: "Evaluation Lab",
-    phase: "Planned in Phase 8",
-    description:
-      "Timed participant tasks comparing paired visual designs in randomized order with local CSV export.",
-  },
-  {
-    id: "data-methods",
-    label: "Data and Methods",
-    phase: "Planned in Phase 7",
-    description:
-      "Before/after cleaning quality report, dataset provenance, boundary source details, excluded files, proxy-location review list, and known limitations.",
-  },
+  { id: "overview", label: "Overview", usesPrimaryFilters: true },
+  { id: "time", label: "Time", usesPrimaryFilters: false },
+  { id: "map", label: "Map", usesPrimaryFilters: true },
+  { id: "conditions", label: "Conditions", usesPrimaryFilters: true },
+  { id: "explore", label: "Explore", usesPrimaryFilters: true },
+  { id: "evaluation-lab", label: "Evaluation Lab", usesPrimaryFilters: false },
+  { id: "data-methods", label: "Data and Methods", usesPrimaryFilters: false },
 ];
 
 function readInitialPage(): string {
@@ -101,9 +64,7 @@ export function App() {
       .then((data) => {
         if (!cancelled) setMeta(data);
       })
-      .catch(() => {
-        // Overview displays explicit API error state.
-      });
+      .catch(() => {});
     fetchHealth()
       .then((data) => {
         if (!cancelled) setHealth(data);
@@ -196,31 +157,39 @@ export function App() {
       <main className="min-w-0 flex-1 p-4 sm:p-6 md:p-8">
         <header className="mb-5">
           <p className="text-xs font-medium uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-            DHV Capstone &middot; Phase 6 Overview
+            DHV Capstone &middot; Phase 7 Views
           </p>
           <h2 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">
             {activeItem.label}
           </h2>
         </header>
 
-        <FilterBar
-          filters={filters}
-          meta={meta}
-          onChange={handleFiltersChange}
-          onReset={handleResetFilters}
-        />
+        {activeItem.usesPrimaryFilters && (
+          <FilterBar
+            filters={filters}
+            meta={meta}
+            onChange={handleFiltersChange}
+            onReset={handleResetFilters}
+          />
+        )}
 
-        {activeId === "overview" ? (
+        {activeId === "overview" && (
           <OverviewPage
             filters={filters}
             onUpdateFilters={handleFiltersChange}
             onResetFilters={handleResetFilters}
           />
-        ) : (
+        )}
+        {activeId === "time" && <TimePage />}
+        {activeId === "map" && <MapPage filters={filters} />}
+        {activeId === "conditions" && <ConditionsPage filters={filters} />}
+        {activeId === "explore" && <ExplorePage filters={filters} />}
+        {activeId === "data-methods" && <DataMethodsPage />}
+        {activeId === "evaluation-lab" && (
           <PlaceholderPage
-            title={activeItem.label}
-            phase={activeItem.phase}
-            description={activeItem.description}
+            title="Evaluation Lab"
+            phase="Planned in Phase 8"
+            description="Timed participant tasks comparing paired visual designs in randomized order with local CSV export. Real participants only — never generated responses."
           />
         )}
       </main>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-type ThemeChoice = "system" | "light" | "dark";
+export type ThemeChoice = "system" | "light" | "dark";
+export type ResolvedTheme = "light" | "dark";
 
 function readStoredTheme(): ThemeChoice {
   try {
@@ -12,6 +13,11 @@ function readStoredTheme(): ThemeChoice {
     // Ignore storage errors (e.g., restricted browser context).
   }
   return "system";
+}
+
+function resolveTheme(choice: ThemeChoice, osDark: boolean): ResolvedTheme {
+  if (choice === "light" || choice === "dark") return choice;
+  return osDark ? "dark" : "light";
 }
 
 function applyTheme(choice: ThemeChoice) {
@@ -28,6 +34,32 @@ function applyTheme(choice: ThemeChoice) {
   } catch {
     // Theme still applies visually even when persistence is unavailable.
   }
+  window.dispatchEvent(new Event("dhv-theme-change"));
+}
+
+export function useResolvedTheme(): ResolvedTheme {
+  const [osDark, setOsDark] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : false
+  );
+  const [choice, setChoice] = useState<ThemeChoice>(readStoredTheme);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onMq = (e: MediaQueryListEvent) => setOsDark(e.matches);
+    const onTheme = () => setChoice(readStoredTheme());
+    mq.addEventListener("change", onMq);
+    window.addEventListener("dhv-theme-change", onTheme);
+    window.addEventListener("storage", onTheme);
+    return () => {
+      mq.removeEventListener("change", onMq);
+      window.removeEventListener("dhv-theme-change", onTheme);
+      window.removeEventListener("storage", onTheme);
+    };
+  }, []);
+
+  return resolveTheme(choice, osDark);
 }
 
 export function ThemeSelect() {

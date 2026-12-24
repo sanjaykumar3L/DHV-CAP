@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import json
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -72,6 +73,7 @@ class DataStore:
         self.reports_dir = reports_dir
         self._json_cache: dict[str, dict[str, Any]] = {}
         self._con: duckdb.DuckDBPyConnection | None = None
+        self._init_lock = threading.Lock()
         self._primary_gdf_metric: gpd.GeoDataFrame | None = None
 
     def get_json(self, filename: str, from_reports: bool = False) -> dict[str, Any]:
@@ -82,40 +84,53 @@ class DataStore:
         return self._json_cache[key]
 
     def _ensure_duckdb(self) -> duckdb.DuckDBPyConnection:
-        """Load cleaned primary GeoParquet once into an in-memory DuckDB table."""
+        """Load cleaned primary GeoParquet once into an in-memory DuckDB table (thread-safe)."""
         if self._con is not None:
             return self._con
 
-        gdf = gpd.read_parquet(self.processed_dir / "news_crashes_spatial.parquet")
-        df = pd.DataFrame(gdf.drop(columns=["geometry"]))
-        df["proxy_location_keyword"] = df["location"].apply(match_proxy_location_keyword)
-        df["is_proxy_location"] = df["proxy_location_keyword"].notna()
+        with self._init_lock:
+            if self._con is not None:
+                return self._con
 
-        # Precompute metric coordinates (EPSG:7755) for fast DBSCAN requests.
-        metric = gdf.to_crs(METRIC_CRS)
-        df["x_m"] = metric.geometry.x.astype("float64").values
-        df["y_m"] = metric.geometry.y.astype("float64").values
+            gdf = gpd.read_parquet(self.processed_dir / "news_crashes_spatial.parquet")
+            df = pd.DataFrame(gdf.drop(columns=["geometry"]))
+            df["proxy_location_keyword"] = df["location"].apply(match_proxy_location_keyword)
+            df["is_proxy_location"] = df["proxy_location_keyword"].notna()
 
-        # Flag >25 km non-Ladakh mismatches for city-level clustering exclusion rule.
-        is_mismatch = ~df["spatial_state_match"]
-        is_jk_to_ladakh = (
-            is_mismatch
-            & (df["state"] == "Jammu and Kashmir")
-            & (df["spatial_state"] == "Ladakh")
-        )
-        df["is_jk_to_ladakh_explained"] = is_jk_to_ladakh
-        df["excluded_from_clusters"] = (
-            is_mismatch
-            & (~is_jk_to_ladakh)
-            & (df["distance_to_stated_state_m"] > HOTSPOT_MISMATCH_EXCLUDE_KM * 1000.0)
-        )
+            # Precompute metric coordinates (EPSG:7755) for fast DBSCAN requests.
+            metric = gdf.to_crs(METRIC_CRS)
+            df["x_m"] = metric.geometry.x.astype("float64").values
+            df["y_m"] = metric.geometry.y.astype("float64").values
 
-        con = duckdb.connect(":memory:")
-        con.register("crashes_df", df)
-        con.execute("CREATE TABLE crashes AS SELECT * FROM crashes_df")
-        con.unregister("crashes_df")
-        self._con = con
-        return con
+            # Flag >25 km non-Ladakh mismatches for city-level clustering exclusion rule.
+            is_mismatch = ~df["spatial_state_match"]
+            is_jk_to_ladakh = (
+                is_mismatch
+                & (df["state"] == "Jammu and Kashmir")
+                & (df["spatial_state"] == "Ladakh")
+            )
+            df["is_jk_to_ladakh_explained"] = is_jk_to_ladakh
+            df["excluded_from_clusters"] = (
+                is_mismatch
+                & (~is_jk_to_ladakh)
+                & (df["distance_to_stated_state_m"] > HOTSPOT_MISMATCH_EXCLUDE_KM * 1000.0)
+            )
+
+            con = duckdb.connect(":memory:")
+            con.register("crashes_df", df)
+            con.execute("CREATE TABLE crashes AS SELECT * FROM crashes_df")
+            con.unregister("crashes_df")
+            self._con = con
+            return con
+
+    def _query_df(self, sql: str, params: list[Any] | None = None) -> pd.DataFrame:
+        """Execute a read query on a per-call DuckDB cursor (safe for parallel HTTP calls)."""
+        con = self._ensure_duckdb()
+        cur = con.cursor()
+        try:
+            return cur.execute(sql, params or []).df()
+        finally:
+            cur.close()
 
     def _build_where(self, filters: CrashFilters) -> tuple[str, list[Any]]:
         clauses: list[str] = []
@@ -157,41 +172,40 @@ class DataStore:
         return " WHERE " + " AND ".join(clauses), params
 
     def query_crashes(self, filters: CrashFilters) -> pd.DataFrame:
-        con = self._ensure_duckdb()
         where_sql, params = self._build_where(filters)
-        return con.execute(
-            f"SELECT * FROM crashes{where_sql} ORDER BY s_no",
-            params,
-        ).df()
+        return self._query_df(f"SELECT * FROM crashes{where_sql} ORDER BY s_no", params)
 
     def get_filter_options(self) -> dict[str, Any]:
         con = self._ensure_duckdb()
+        cur = con.cursor()
+        try:
+            def _distinct(col: str) -> list[str]:
+                rows = cur.execute(
+                    f"SELECT DISTINCT {col} FROM crashes WHERE {col} IS NOT NULL ORDER BY {col}"
+                ).fetchall()
+                return [str(r[0]) for r in rows]
 
-        def _distinct(col: str) -> list[str]:
-            rows = con.execute(
-                f"SELECT DISTINCT {col} FROM crashes WHERE {col} IS NOT NULL ORDER BY {col}"
-            ).fetchall()
-            return [str(r[0]) for r in rows]
-
-        years = [
-            int(r[0])
-            for r in con.execute(
-                "SELECT DISTINCT crash_year FROM crashes ORDER BY crash_year"
-            ).fetchall()
-        ]
-        min_date, max_date = con.execute(
-            "SELECT MIN(crash_date), MAX(crash_date) FROM crashes"
-        ).fetchone()
-        return {
-            "states": _distinct("state"),
-            "road_types": _distinct("road_type"),
-            "crash_types": _distinct("crash_type"),
-            "vehicle_1": _distinct("vehicle_1"),
-            "fatality_bands": ["1", "2-3", "4+"],
-            "years": years,
-            "min_date": str(min_date),
-            "max_date": str(max_date),
-        }
+            years = [
+                int(r[0])
+                for r in cur.execute(
+                    "SELECT DISTINCT crash_year FROM crashes ORDER BY crash_year"
+                ).fetchall()
+            ]
+            min_date, max_date = cur.execute(
+                "SELECT MIN(crash_date), MAX(crash_date) FROM crashes"
+            ).fetchone()
+            return {
+                "states": _distinct("state"),
+                "road_types": _distinct("road_type"),
+                "crash_types": _distinct("crash_type"),
+                "vehicle_1": _distinct("vehicle_1"),
+                "fatality_bands": ["1", "2-3", "4+"],
+                "years": years,
+                "min_date": str(min_date),
+                "max_date": str(max_date),
+            }
+        finally:
+            cur.close()
 
     def get_distributions_filtered(self, filters: CrashFilters) -> dict[str, Any]:
         """Compute CO2 distributions for a filtered primary subset via DuckDB."""
@@ -275,7 +289,6 @@ class DataStore:
         include_2021: bool = True,
     ) -> dict[str, Any]:
         """Compute DBSCAN city-level clusters of reported fatal crashes in EPSG:7755."""
-        con = self._ensure_duckdb()
         clauses = ["NOT excluded_from_clusters"]
         if exclude_proxy_locations:
             clauses.append("NOT is_proxy_location")
@@ -285,19 +298,23 @@ class DataStore:
             clauses.append("NOT is_2021_crash")
 
         where_sql = " WHERE " + " AND ".join(clauses)
-        df = con.execute(f"SELECT * FROM crashes{where_sql} ORDER BY s_no").df()
+        df = self._query_df(f"SELECT * FROM crashes{where_sql} ORDER BY s_no")
 
-        excluded_rows = con.execute(
+        excluded_rows = self._query_df(
             "SELECT s_no, crash_date, state AS stated_state, spatial_state, location, "
             "ROUND(distance_to_stated_state_m / 1000.0, 2) AS distance_to_stated_state_km "
             "FROM crashes WHERE excluded_from_clusters ORDER BY distance_to_stated_state_m DESC"
-        ).df()
+        )
 
         explained_count = int(
-            con.execute("SELECT COUNT(*) FROM crashes WHERE is_jk_to_ladakh_explained").fetchone()[0]
+            self._query_df(
+                "SELECT COUNT(*) AS n FROM crashes WHERE is_jk_to_ladakh_explained"
+            )["n"].iloc[0]
         )
         proxy_count_all = int(
-            con.execute("SELECT COUNT(*) FROM crashes WHERE is_proxy_location").fetchone()[0]
+            self._query_df(
+                "SELECT COUNT(*) AS n FROM crashes WHERE is_proxy_location"
+            )["n"].iloc[0]
         )
 
         if len(df) == 0:

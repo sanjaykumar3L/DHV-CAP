@@ -189,3 +189,35 @@ def test_post_evaluation_writes_to_temp_csv(tmp_path: Path, monkeypatch):
     # Invalid design_variant -> 422
     bad = {**payload, "design_variant": "C"}
     assert client.post("/api/evaluation", json=bad).status_code == 422
+
+
+def test_parallel_summary_and_distributions_requests():
+    """Send many concurrent requests to /api/summary and /api/distributions.
+
+    Regression test for DuckDB ResourceInUseException seen on commit 55e5c72
+    when a single shared connection was used across worker threads.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    queries = [
+        "/api/summary?road_type=NH",
+        "/api/distributions?road_type=NH",
+        "/api/summary?road_type=SH",
+        "/api/distributions?road_type=SH",
+        "/api/summary?state=Maharashtra",
+        "/api/distributions?state=Maharashtra",
+        "/api/summary?fatality_band=4%2B",
+        "/api/distributions?fatality_band=4%2B",
+    ] * 4  # 32 concurrent requests
+
+    def _hit(path: str) -> tuple[str, int]:
+        # Separate TestClient per thread avoids sharing httpx client internals.
+        local_client = TestClient(app)
+        resp = local_client.get(path)
+        return path, resp.status_code
+
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        results = list(pool.map(_hit, queries))
+
+    failures = [(p, code) for p, code in results if code != 200]
+    assert not failures, f"Concurrent requests failed: {failures[:5]} (total failed: {len(failures)})"

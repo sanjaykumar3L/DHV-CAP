@@ -1,0 +1,108 @@
+import { useEffect, useRef } from "react";
+import Plotly from "plotly.js-dist-min";
+import { useResolvedTheme } from "../components/ThemeSelect";
+
+interface PlotlyChartProps {
+  data: Plotly.Data[];
+  layout?: Partial<Plotly.Layout>;
+  ariaLabel: string;
+  height?: number;
+  onBarClick?: (label: string) => void;
+}
+
+export function PlotlyChart({
+  data,
+  layout = {},
+  ariaLabel,
+  height = 250,
+  onBarClick,
+}: PlotlyChartProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const theme = useResolvedTheme();
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const isDark = theme === "dark";
+    const textColor = isDark ? "#e2e8f0" : "#0f172a";
+    const gridColor = isDark ? "#334155" : "#e2e8f0";
+
+    const mergedLayout: Partial<Plotly.Layout> = {
+      autosize: true,
+      height,
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: {
+        family: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+        size: 12,
+        color: textColor,
+      },
+      margin: { l: 48, r: 16, t: 16, b: 44 },
+      ...layout,
+      xaxis: {
+        gridcolor: gridColor,
+        zerolinecolor: gridColor,
+        automargin: true,
+        ...(layout.xaxis ?? {}),
+      },
+      yaxis: {
+        gridcolor: gridColor,
+        zerolinecolor: gridColor,
+        automargin: true,
+        ...(layout.yaxis ?? {}),
+      },
+    };
+
+    const config: Partial<Plotly.Config> = {
+      displayModeBar: false,
+      responsive: true,
+    };
+
+    Plotly.react(el, data, mergedLayout, config);
+
+    const plotEl = el as HTMLDivElement & {
+      on?: (event: string, cb: (ev: { points?: Array<{ x?: unknown; y?: unknown }> }) => void) => void;
+      removeAllListeners?: (event: string) => void;
+    };
+    if (onBarClick && typeof plotEl.on === "function") {
+      plotEl.removeAllListeners?.("plotly_click");
+      plotEl.on("plotly_click", (ev) => {
+        const pt = ev.points?.[0];
+        if (!pt) return;
+        const orientation = (data[0] as { orientation?: string } | undefined)?.orientation;
+        const raw = orientation === "h" ? pt.y : pt.x;
+        if (raw !== undefined && raw !== null) {
+          onBarClick(String(raw));
+        }
+      });
+    }
+
+    const observer = new ResizeObserver(() => {
+      Plotly.Plots.resize(el);
+    });
+    observer.observe(el);
+
+    return () => {
+      observer.disconnect();
+      plotEl.removeAllListeners?.("plotly_click");
+    };
+  }, [data, layout, height, theme, onBarClick]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    return () => {
+      if (el) Plotly.purge(el);
+    };
+  }, []);
+
+  return (
+    <div
+      ref={containerRef}
+      role="img"
+      aria-label={ariaLabel}
+      className={onBarClick ? "w-full cursor-pointer" : "w-full"}
+      style={{ minHeight: `${height}px` }}
+    />
+  );
+}

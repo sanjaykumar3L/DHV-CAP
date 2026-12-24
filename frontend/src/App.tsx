@@ -1,6 +1,17 @@
 import { useEffect, useState } from "react";
-import { fetchHealth, type HealthResponse } from "./api/client";
+import {
+  DEFAULT_FILTERS,
+  fetchHealth,
+  fetchMeta,
+  filtersToApiQuery,
+  searchParamsToFilters,
+  type HealthResponse,
+  type MetaResponse,
+  type PrimaryFilters,
+} from "./api/client";
+import { FilterBar } from "./components/FilterBar";
 import { ThemeSelect } from "./components/ThemeSelect";
+import { OverviewPage } from "./pages/OverviewPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 
 interface NavItem {
@@ -14,30 +25,29 @@ const NAV_ITEMS: NavItem[] = [
   {
     id: "overview",
     label: "Overview",
-    phase: "Planned in Phase 6",
-    description:
-      "Headline figures, fatality-band summaries, and dataset limitations sourced from cleaned historical records.",
+    phase: "Phase 6 Active",
+    description: "Headline figures and distributions from reported fatal crashes.",
   },
   {
     id: "time",
     label: "Time",
     phase: "Planned in Phase 7",
     description:
-      "Long-term national trend (1970–2017), monthly seasonality and STL decomposition (2001–2014), and 3-hour time-of-day bands kept strictly separate by dataset.",
+      "Long-term national totals (1970, 1980, 1990, 1994–2017 with honest gaps), monthly seasonality and STL decomposition (2001–2014), and 3-hour time-of-day bands kept strictly separate by dataset.",
   },
   {
     id: "map",
     label: "Map",
     phase: "Planned in Phase 7",
     description:
-      "Interactive MapLibre GL and deck.gl view with points, density, DBSCAN hotspots, official state-rate choropleth, and crash detail panel.",
+      "Interactive MapLibre GL and deck.gl view with points, city-level clusters of reported fatal crashes (with/without proxy locations), official 2016–2019 state-rate choropleth, and crash detail panel.",
   },
   {
     id: "conditions",
     label: "Conditions",
     phase: "Planned in Phase 7",
     description:
-      "Road type (NH / SH / OR), vehicle category, crash type, and optional historical weather associations. Missing parameters (junction, lighting) will be reported as not available.",
+      "Road type (NH / SH / OR), vehicle category, crash type, and CO3 statistical association tests (p < 0.001 formatting, reporting-bias notes). Missing parameters remain reported as not available.",
   },
   {
     id: "explore",
@@ -56,44 +66,79 @@ const NAV_ITEMS: NavItem[] = [
   {
     id: "data-methods",
     label: "Data and Methods",
-    phase: "Phase 1 Audit Active",
+    phase: "Planned in Phase 7",
     description:
-      "Before/after cleaning quality report, dataset provenance, excluded files, and known limitations.",
+      "Before/after cleaning quality report, dataset provenance, boundary source details, excluded files, proxy-location review list, and known limitations.",
   },
 ];
 
+function readInitialPage(): string {
+  const page = new URLSearchParams(window.location.search).get("page");
+  return NAV_ITEMS.some((n) => n.id === page) ? (page as string) : "overview";
+}
+
+function writeUrlState(page: string, filters: PrimaryFilters) {
+  const params = new URLSearchParams(filtersToApiQuery(filters));
+  if (page !== "overview") {
+    params.set("page", page);
+  }
+  const qs = params.toString();
+  const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+  window.history.replaceState(null, "", nextUrl);
+}
+
 export function App() {
-  const [activeId, setActiveId] = useState<string>("overview");
+  const [activeId, setActiveId] = useState<string>(readInitialPage);
+  const [filters, setFilters] = useState<PrimaryFilters>(() =>
+    searchParamsToFilters(new URLSearchParams(window.location.search))
+  );
+  const [meta, setMeta] = useState<MetaResponse | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setHealthError(null);
-
+    fetchMeta()
+      .then((data) => {
+        if (!cancelled) setMeta(data);
+      })
+      .catch(() => {
+        // Overview displays explicit API error state.
+      });
     fetchHealth()
       .then((data) => {
-        if (!cancelled) {
-          setHealth(data);
-        }
+        if (!cancelled) setHealth(data);
       })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setHealthError(err instanceof Error ? err.message : "Unable to reach backend API.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
+      .catch(() => {
+        if (!cancelled) setHealth(null);
       });
-
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setActiveId(readInitialPage());
+      setFilters(searchParamsToFilters(new URLSearchParams(window.location.search)));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const handlePageChange = (nextPage: string) => {
+    setActiveId(nextPage);
+    writeUrlState(nextPage, filters);
+  };
+
+  const handleFiltersChange = (nextFilters: PrimaryFilters) => {
+    setFilters(nextFilters);
+    writeUrlState(activeId, nextFilters);
+  };
+
+  const handleResetFilters = () => {
+    setFilters(DEFAULT_FILTERS);
+    writeUrlState(activeId, DEFAULT_FILTERS);
+  };
 
   const activeItem = NAV_ITEMS.find((item) => item.id === activeId) ?? NAV_ITEMS[0];
 
@@ -121,7 +166,7 @@ export function App() {
                 <li key={item.id}>
                   <button
                     type="button"
-                    onClick={() => setActiveId(item.id)}
+                    onClick={() => handlePageChange(item.id)}
                     aria-current={isCurrent ? "page" : undefined}
                     className="w-full rounded px-3 py-2 text-start text-sm transition-colors hover:opacity-85"
                     style={{
@@ -137,97 +182,47 @@ export function App() {
           </ul>
         </nav>
 
-        <div className="mt-6 border-t pt-4" style={{ borderColor: "var(--border-color)" }}>
+        <div className="mt-4 space-y-3 border-t pt-4" style={{ borderColor: "var(--border-color)" }}>
           <ThemeSelect />
+          <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+            API:{" "}
+            <strong style={{ color: health ? "var(--status-ok)" : "var(--status-warn)" }}>
+              {health ? "Connected" : "Offline"}
+            </strong>
+          </p>
         </div>
       </aside>
 
-      <main className="flex-1 p-6 md:p-8">
-        <header className="mb-6">
+      <main className="min-w-0 flex-1 p-4 sm:p-6 md:p-8">
+        <header className="mb-5">
           <p className="text-xs font-medium uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-            Phase 0 Setup Shell &amp; Phase 1 Audit
+            DHV Capstone &middot; Phase 6 Overview
           </p>
-          <h2 className="mt-1 text-2xl font-bold tracking-tight">
-            India Road Safety Analytics System
+          <h2 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">
+            {activeItem.label}
           </h2>
-          <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>
-            DHV Capstone &middot; Source datasets are kept strictly separate; missing parameters are reported as not available.
-          </p>
         </header>
 
-        <section
-          aria-live="polite"
-          className="mb-6 rounded-lg border p-5"
-          style={{
-            backgroundColor: "var(--surface-card)",
-            borderColor: "var(--border-color)",
-          }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Backend Health Check (GET /api/health)</h3>
-            {loading && (
-              <span className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>
-                Checking...
-              </span>
-            )}
-            {!loading && health && (
-              <span
-                className="rounded px-2 py-0.5 text-xs font-semibold"
-                style={{
-                  border: "1px solid var(--status-ok)",
-                  color: "var(--status-ok)",
-                }}
-              >
-                Status: {health.status.toUpperCase()}
-              </span>
-            )}
-            {!loading && healthError && (
-              <span
-                className="rounded px-2 py-0.5 text-xs font-semibold"
-                style={{
-                  border: "1px solid var(--status-warn)",
-                  color: "var(--status-warn)",
-                }}
-              >
-                Status: Unreachable
-              </span>
-            )}
-          </div>
-
-          {!loading && health && (
-            <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-xs" style={{ color: "var(--text-muted)" }}>Current Phase</dt>
-                <dd className="font-medium">{health.phase}</dd>
-              </div>
-              <div>
-                <dt className="text-xs" style={{ color: "var(--text-muted)" }}>Files in {health.raw_data_dir}/</dt>
-                <dd className="font-medium">
-                  {health.raw_files_count === 0
-                    ? "0 (not available yet)"
-                    : `${health.raw_files_count} file(s)`}
-                </dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="text-xs" style={{ color: "var(--text-muted)" }}>Message</dt>
-                <dd>{health.message}</dd>
-              </div>
-            </dl>
-          )}
-
-          {!loading && healthError && (
-            <p className="mt-2 text-sm" style={{ color: "var(--status-warn)" }}>
-              {healthError}. Start the FastAPI server with{" "}
-              <code>uvicorn backend.main:app --reload</code>.
-            </p>
-          )}
-        </section>
-
-        <PlaceholderPage
-          title={activeItem.label}
-          phase={activeItem.phase}
-          description={activeItem.description}
+        <FilterBar
+          filters={filters}
+          meta={meta}
+          onChange={handleFiltersChange}
+          onReset={handleResetFilters}
         />
+
+        {activeId === "overview" ? (
+          <OverviewPage
+            filters={filters}
+            onUpdateFilters={handleFiltersChange}
+            onResetFilters={handleResetFilters}
+          />
+        ) : (
+          <PlaceholderPage
+            title={activeItem.label}
+            phase={activeItem.phase}
+            description={activeItem.description}
+          />
+        )}
       </main>
     </div>
   );

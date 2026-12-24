@@ -551,6 +551,18 @@ def export_filtered_csv(
     )
 
 
+@router.get("/evaluation/pairs")
+def get_evaluation_pairs() -> dict[str, Any]:
+    """Return data-verified fair Evaluation Lab pairs from evaluation_pairs.json."""
+    try:
+        return store.get_json("evaluation_pairs.json")
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="evaluation_pairs.json not found. Run: python -m pipeline.eval_pairs",
+        ) from exc
+
+
 @router.post("/evaluation", response_model=EvaluationResponse)
 def post_evaluation(payload: EvaluationSubmission) -> EvaluationResponse:
     """Save one validated participant evaluation response locally (no mock data)."""

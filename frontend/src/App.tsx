@@ -157,7 +157,7 @@ export function App() {
       <main className="min-w-0 flex-1 p-4 sm:p-6 md:p-8">
         <header className="mb-5">
           <p className="text-xs font-medium uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-            DHV Capstone &middot; Phase 8 Evaluation Lab
+            DHV Capstone &middot; Interactive Road Safety Analytics
           </p>
           <h2 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">
             {activeItem.label}

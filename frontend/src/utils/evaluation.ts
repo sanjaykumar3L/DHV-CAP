@@ -1,14 +1,13 @@
-/** Pure helpers for the Phase 8 Evaluation Lab (CO4).
+/** Pure helpers for the Evaluation Lab (CO4).
  *
  * Uses Latin-square counterbalancing so consecutive sessions alternate:
  *   - Which visual design comes first (A vs B)
  *   - Which data version (v1 vs v2) pairs with each design
- * Every pair is computed from real News Crashes.xlsx data via pipeline/eval_pairs.py
- * and verified to satisfy:
- *   1. Different correct answers across versions
- *   2. Clear 1st-to-2nd gap >= 15%: (first - second) / first * 100 >= 15
- *   3. Matched difficulty: |gap_v1 - gap_v2| <= 5 percentage points
+ * All pairs, options, winners, counts, and gaps are loaded dynamically from
+ * /api/evaluation/pairs (backed by data/processed/evaluation_pairs.json).
  */
+
+import type { EvaluationPairsResponse, EvaluationVersionSpec } from "../api/client";
 
 export type PairId = "pie_vs_bar" | "rainbow_vs_viridis" | "point_vs_density";
 export type DesignKind = "pie" | "bar" | "rainbow" | "viridis" | "point" | "density";
@@ -27,9 +26,13 @@ export interface EvaluationTrial {
   options: string[];
   correctAnswer: string;
   winnerCount: number;
+  runnerUp: string;
   runnerUpCount: number;
   gapPct: number;
+  pairGapSummary: string;
   takeaway: string;
+  isMillionPlusCity?: boolean;
+  year?: number;
 }
 
 export interface RecordedTrialResult {
@@ -40,22 +43,6 @@ export interface RecordedTrialResult {
   confidenceRating: number;
   savedToServer: boolean;
 }
-
-export const HEATMAP_CRASH_TYPES = [
-  "Hit From Back",
-  "Fixed Object Collision",
-  "Run Off Road",
-  "Vehicle Overturn",
-];
-
-export const PIE_BAR_CRASH_TYPES = [
-  "Hit and Run",
-  "Head On Collision",
-  "Hit From Back",
-  "Others",
-  "Fixed Object Collision",
-  "Run Off Road",
-];
 
 /** Generate an anonymous participant or session ID (no names, emails, or PII). */
 export function generateAnonymousId(prefix = "P"): string {
@@ -76,91 +63,94 @@ export function computeGapPct(first: number, second: number): number {
   return first > 0 ? Number((((first - second) / first) * 100).toFixed(2)) : 0;
 }
 
+function versionForKey(
+  pair: EvaluationPairsResponse["pairs"][PairId],
+  key: PairVersionKey
+): EvaluationVersionSpec {
+  return key === "v1" ? pair.version_1 : pair.version_2;
+}
+
 export function buildTrialForSpec(
+  pairsPayload: EvaluationPairsResponse,
   pairId: PairId,
   designVariant: "A" | "B",
   versionKey: PairVersionKey,
   presentationOrder: number
 ): EvaluationTrial {
+  const pair = pairsPayload.pairs[pairId];
+  const version = versionForKey(pair, versionKey);
+  const gapSummary = `${pair.version_1.gap_pct.toFixed(1)}% vs ${pair.version_2.gap_pct.toFixed(1)}% gap (${pair.gap_diff_pp.toFixed(2)} pp diff)`;
+
   if (pairId === "pie_vs_bar") {
     const designKind: DesignKind = designVariant === "A" ? "pie" : "bar";
-    const isV1 = versionKey === "v1";
-    const winner = isV1 ? "Hit and Run" : "Head On Collision";
-    const winnerCount = isV1 ? 247 : 514;
-    const runnerUpCount = isV1 ? 156 : 318;
-    const versionLabel = isV1 ? "Million-plus cities" : "All other places";
     return {
       taskId: `pie_vs_bar_${designKind}_${versionKey}`,
       pairId,
-      pairTitle: "Pie Chart vs Bar Chart",
+      pairTitle: pair.pair_title,
       designVariant,
       designKind,
       versionKey,
-      versionLabel,
+      versionLabel: version.label,
       presentationOrder,
-      prompt: `For ${versionLabel.toLowerCase()}, which crash type had the highest number of reported fatal crashes?`,
-      options: ["Hit and Run", "Head On Collision", "Hit From Back", "Others"],
-      correctAnswer: winner,
-      winnerCount,
-      runnerUpCount,
-      gapPct: computeGapPct(winnerCount, runnerUpCount),
-      takeaway:
-        "Matched fair pair (36.8% vs 38.1% gap; 1.3 pp difference). Bar charts use aligned length/position while pie charts rely on angles and areas.",
+      prompt: `For ${version.label.toLowerCase()}, which crash type had the highest number of reported fatal crashes?`,
+      options: pair.options ?? [],
+      correctAnswer: version.winner,
+      winnerCount: version.winner_count,
+      runnerUp: version.runner_up,
+      runnerUpCount: version.runner_up_count,
+      gapPct: version.gap_pct,
+      pairGapSummary: gapSummary,
+      takeaway: `Matched fair pair (${gapSummary}). Bar charts use aligned length/position while pie charts rely on angles and areas.`,
+      isMillionPlusCity: version.is_million_plus_city,
     };
   }
 
   if (pairId === "rainbow_vs_viridis") {
     const designKind: DesignKind = designVariant === "A" ? "rainbow" : "viridis";
-    const isV1 = versionKey === "v1";
-    const rowLabel = isV1 ? "Hit From Back" : "Fixed Object Collision";
-    const winner = isV1 ? "Wednesday" : "Sunday";
-    const winnerCount = isV1 ? 68 : 53;
-    const runnerUpCount = isV1 ? 57 : 45;
     return {
       taskId: `rainbow_vs_viridis_${designKind}_${versionKey}`,
       pairId,
-      pairTitle: "Rainbow vs Viridis Heatmap",
+      pairTitle: pair.pair_title,
       designVariant,
       designKind,
       versionKey,
-      versionLabel: rowLabel,
+      versionLabel: version.label,
       presentationOrder,
-      prompt: `In this heatmap, on which weekday did "${rowLabel}" have the highest count?`,
-      options: ["Monday", "Wednesday", "Saturday", "Sunday"],
-      correctAnswer: winner,
-      winnerCount,
-      runnerUpCount,
-      gapPct: computeGapPct(winnerCount, runnerUpCount),
-      takeaway:
-        "Matched fair pair (16.2% vs 15.1% gap; 1.1 pp difference). Viridis increases luminance uniformly while rainbow introduces false brightness bands.",
+      prompt: `In this heatmap, on which weekday did "${version.label}" have the highest count?`,
+      options: pair.options ?? [],
+      correctAnswer: version.winner,
+      winnerCount: version.winner_count,
+      runnerUp: version.runner_up,
+      runnerUpCount: version.runner_up_count,
+      gapPct: version.gap_pct,
+      pairGapSummary: gapSummary,
+      takeaway: `Matched fair pair (${gapSummary}). Viridis increases luminance uniformly while rainbow introduces false brightness bands.`,
     };
   }
 
   // point_vs_density
   const designKind: DesignKind = designVariant === "A" ? "point" : "density";
-  const isV1 = versionKey === "v1";
-  const year = isV1 ? 2022 : 2023;
-  const options = isV1 ? ["Uttar Pradesh", "Rajasthan"] : ["Madhya Pradesh", "Karnataka"];
-  const winner = isV1 ? "Uttar Pradesh" : "Madhya Pradesh";
-  const winnerCount = isV1 ? 156 : 105;
-  const runnerUpCount = isV1 ? 110 : 74;
+  const states = version.states ?? [version.winner, version.runner_up];
+  const year = version.year;
   return {
     taskId: `point_vs_density_${designKind}_${versionKey}`,
     pairId,
-    pairTitle: "Point Map vs Density Heatmap",
+    pairTitle: pair.pair_title,
     designVariant,
     designKind,
     versionKey,
-    versionLabel: `${year} (${options[0]} vs ${options[1]})`,
+    versionLabel: version.label,
     presentationOrder,
-    prompt: `Looking at the ${year} India map, which of these two states has more reported fatal crashes?`,
-    options,
-    correctAnswer: winner,
-    winnerCount,
-    runnerUpCount,
-    gapPct: computeGapPct(winnerCount, runnerUpCount),
-    takeaway:
-      "Matched fair pair (29.5% vs 29.5% gap; 0.03 pp difference). Density heatmaps reduce overplotting where many crashes overlap in metro areas.",
+    prompt: `Looking at the ${year ?? ""} India map, which of these two states has more reported fatal crashes?`,
+    options: states,
+    correctAnswer: version.winner,
+    winnerCount: version.winner_count,
+    runnerUp: version.runner_up,
+    runnerUpCount: version.runner_up_count,
+    gapPct: version.gap_pct,
+    pairGapSummary: gapSummary,
+    takeaway: `Matched fair pair (${gapSummary}). Density heatmaps reduce overplotting where many crashes overlap in metro areas.`,
+    year,
   };
 }
 
@@ -170,7 +160,10 @@ export function buildTrialForSpec(
  *   odd  sessionIndex (1, 3, ...) -> B first, then A
  * Swaps v1/v2 assignment every 2 sessions and rotates pair order.
  */
-export function buildCounterbalancedSession(sessionIndex: number): EvaluationTrial[] {
+export function buildCounterbalancedSession(
+  pairsPayload: EvaluationPairsResponse,
+  sessionIndex: number
+): EvaluationTrial[] {
   const idx = Math.abs(Math.floor(sessionIndex));
   const aFirst = idx % 2 === 0;
   const swapVersions = Math.floor(idx / 2) % 2 === 1;
@@ -187,8 +180,8 @@ export function buildCounterbalancedSession(sessionIndex: number): EvaluationTri
     const firstVersion: PairVersionKey = swapVersions ? "v2" : "v1";
     const secondVersion: PairVersionKey = swapVersions ? "v1" : "v2";
 
-    trials.push(buildTrialForSpec(pairId, firstVariant, firstVersion, order++));
-    trials.push(buildTrialForSpec(pairId, secondVariant, secondVersion, order++));
+    trials.push(buildTrialForSpec(pairsPayload, pairId, firstVariant, firstVersion, order++));
+    trials.push(buildTrialForSpec(pairsPayload, pairId, secondVariant, secondVersion, order++));
   }
   return trials;
 }

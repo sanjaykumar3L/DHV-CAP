@@ -29,12 +29,22 @@ PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 MIN_GAP_PCT = 15.0
 MAX_GAP_DIFF_PP = 5.0
 
+PIE_BAR_CRASH_TYPES = [
+    "Hit and Run",
+    "Head On Collision",
+    "Hit From Back",
+    "Others",
+    "Fixed Object Collision",
+    "Run Off Road",
+]
+PIE_BAR_OPTIONS = ["Hit and Run", "Head On Collision", "Hit From Back", "Others"]
 HEATMAP_CRASH_TYPES = [
     "Hit From Back",
     "Fixed Object Collision",
     "Run Off Road",
     "Vehicle Overturn",
 ]
+HEATMAP_OPTIONS = ["Monday", "Wednesday", "Saturday", "Sunday"]
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
@@ -66,12 +76,14 @@ def compute_fair_pairs(processed_dir: Path = PROCESSED_DIR) -> dict[str, Any]:
     pie_v1 = {
         "version_id": "million_plus",
         "label": "Million-plus cities",
+        "is_million_plus_city": True,
         "sample_size": int((df["is_million_plus_city"]).sum()),
         **_top_two_from_counts({str(k): int(v) for k, v in mp_vc.items()}),
     }
     pie_v2 = {
         "version_id": "other_places",
         "label": "All other places",
+        "is_million_plus_city": False,
         "sample_size": int((~df["is_million_plus_city"]).sum()),
         **_top_two_from_counts({str(k): int(v) for k, v in other_vc.items()}),
     }
@@ -122,6 +134,8 @@ def compute_fair_pairs(processed_dir: Path = PROCESSED_DIR) -> dict[str, Any]:
     pairs = {
         "pie_vs_bar": {
             "pair_title": "Pie Chart vs Bar Chart",
+            "crash_types": PIE_BAR_CRASH_TYPES,
+            "options": PIE_BAR_OPTIONS,
             "version_1": pie_v1,
             "version_2": pie_v2,
             "gap_diff_pp": round(abs(pie_v1["gap_pct"] - pie_v2["gap_pct"]), 2),
@@ -130,6 +144,7 @@ def compute_fair_pairs(processed_dir: Path = PROCESSED_DIR) -> dict[str, Any]:
         "rainbow_vs_viridis": {
             "pair_title": "Rainbow vs Viridis Heatmap",
             "heatmap_rows": HEATMAP_CRASH_TYPES,
+            "options": HEATMAP_OPTIONS,
             "matrix_min": int(ct_day.values.min()),
             "matrix_max": int(ct_day.values.max()),
             "version_1": heat_v1,

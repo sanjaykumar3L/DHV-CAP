@@ -513,6 +513,53 @@ export interface EvaluationApiResponse {
   total_responses: number;
 }
 
+export interface EvaluationVersionSpec {
+  version_id: string;
+  label: string;
+  sample_size: number;
+  winner: string;
+  winner_count: number;
+  runner_up: string;
+  runner_up_count: number;
+  gap_pct: number;
+  is_million_plus_city?: boolean;
+  year?: number;
+  states?: string[];
+}
+
+export interface EvaluationPairSpec {
+  pair_title: string;
+  crash_types?: string[];
+  heatmap_rows?: string[];
+  options?: string[];
+  matrix_min?: number;
+  matrix_max?: number;
+  version_1: EvaluationVersionSpec;
+  version_2: EvaluationVersionSpec;
+  gap_diff_pp: number;
+  different_answers: boolean;
+}
+
+export interface EvaluationPairsResponse {
+  generated_at_utc: string;
+  source: string;
+  gap_formula: string;
+  rules: {
+    min_gap_pct: number;
+    max_gap_diff_pp: number;
+    require_different_answers: boolean;
+  };
+  pairs: {
+    pie_vs_bar: EvaluationPairSpec;
+    rainbow_vs_viridis: EvaluationPairSpec;
+    point_vs_density: EvaluationPairSpec;
+  };
+}
+
+export function fetchEvaluationPairs(): Promise<EvaluationPairsResponse> {
+  return fetchJson<EvaluationPairsResponse>("/api/evaluation/pairs");
+}
+
 export async function postEvaluation(payload: EvaluationPayload): Promise<EvaluationApiResponse> {
   const response = await fetch("/api/evaluation", {
     method: "POST",

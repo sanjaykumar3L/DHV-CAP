@@ -3,15 +3,15 @@ import {
   DEFAULT_FILTERS,
   fetchBoundaries,
   fetchCrashes,
+  fetchEvaluationPairs,
   postEvaluation,
   type CrashFeature,
+  type EvaluationPairsResponse,
 } from "../api/client";
 import { PlotlyChart } from "../charts/PlotlyChart";
 import { EvalStimulusMap } from "../components/EvalStimulusMap";
 import { useResolvedTheme } from "../components/ThemeSelect";
 import {
-  HEATMAP_CRASH_TYPES,
-  PIE_BAR_CRASH_TYPES,
   buildCounterbalancedSession,
   generateAnonymousId,
   sessionResultsToCsv,
@@ -56,7 +56,8 @@ export function EvaluationLabPage() {
   const [submitNotice, setSubmitNotice] = useState<string | null>(null);
   const [results, setResults] = useState<RecordedTrialResult[]>([]);
 
-  // Load real primary data once (no synthetic values).
+  // Load real primary data and evaluation pairs from the API (no hardcoded answers).
+  const [pairsPayload, setPairsPayload] = useState<EvaluationPairsResponse | null>(null);
   const [boundaries, setBoundaries] = useState<GeoJSON.FeatureCollection | null>(null);
   const [allFeatures, setAllFeatures] = useState<CrashFeature[]>([]);
   const [loadingData, setLoadingData] = useState<boolean>(true);
@@ -67,9 +68,10 @@ export function EvaluationLabPage() {
   useEffect(() => {
     let cancelled = false;
     setLoadingData(true);
-    Promise.all([fetchBoundaries(), fetchCrashes(DEFAULT_FILTERS, 3000)])
-      .then(([bnd, allRes]) => {
+    Promise.all([fetchEvaluationPairs(), fetchBoundaries(), fetchCrashes(DEFAULT_FILTERS, 3000)])
+      .then(([pairsRes, bnd, allRes]) => {
         if (!cancelled) {
+          setPairsPayload(pairsRes);
           setBoundaries(bnd.geojson);
           setAllFeatures(allRes.features);
         }
@@ -99,18 +101,22 @@ export function EvaluationLabPage() {
   const activeSubset = useMemo(() => {
     if (!currentTrial) return [];
     if (currentTrial.pairId === "pie_vs_bar") {
-      const wantMetro = currentTrial.versionKey === "v1";
+      const wantMetro = Boolean(currentTrial.isMillionPlusCity);
       return allFeatures.filter((f) => f.properties.is_million_plus_city === wantMetro);
     }
-    if (currentTrial.pairId === "point_vs_density") {
-      const prefix = currentTrial.versionKey === "v1" ? "2022-" : "2023-";
+    if (currentTrial.pairId === "point_vs_density" && currentTrial.year) {
+      const prefix = `${currentTrial.year}-`;
       return allFeatures.filter((f) => f.properties.crash_date.startsWith(prefix));
     }
     return allFeatures;
   }, [currentTrial, allFeatures]);
 
   const pieBarData = useMemo(() => {
-    if (!currentTrial || (currentTrial.designKind !== "pie" && currentTrial.designKind !== "bar")) {
+    if (
+      !currentTrial ||
+      !pairsPayload ||
+      (currentTrial.designKind !== "pie" && currentTrial.designKind !== "bar")
+    ) {
       return null;
     }
     const counts = new Map<string, number>();
@@ -118,16 +124,21 @@ export function EvaluationLabPage() {
       const ct = f.properties.crash_type;
       counts.set(ct, (counts.get(ct) ?? 0) + 1);
     }
-    const labels = PIE_BAR_CRASH_TYPES;
+    const labels = pairsPayload.pairs.pie_vs_bar.crash_types ?? [];
     const values = labels.map((l) => counts.get(l) ?? 0);
     return { labels, values };
-  }, [currentTrial, activeSubset]);
+  }, [currentTrial, pairsPayload, activeSubset]);
 
   const heatmapData = useMemo(() => {
-    if (!currentTrial || (currentTrial.designKind !== "rainbow" && currentTrial.designKind !== "viridis")) {
+    if (
+      !currentTrial ||
+      !pairsPayload ||
+      (currentTrial.designKind !== "rainbow" && currentTrial.designKind !== "viridis")
+    ) {
       return null;
     }
-    const z = HEATMAP_CRASH_TYPES.map((ct) =>
+    const rows = pairsPayload.pairs.rainbow_vs_viridis.heatmap_rows ?? [];
+    const z = rows.map((ct) =>
       WEEKDAYS.map(
         (day) =>
           allFeatures.filter(
@@ -135,8 +146,8 @@ export function EvaluationLabPage() {
           ).length
       )
     );
-    return { x: WEEKDAYS.map((d) => d.slice(0, 3)), y: HEATMAP_CRASH_TYPES, z };
-  }, [currentTrial, allFeatures]);
+    return { x: WEEKDAYS.map((d) => d.slice(0, 3)), y: rows, z };
+  }, [currentTrial, pairsPayload, allFeatures]);
 
   const mapCollection = useMemo<GeoJSON.FeatureCollection | null>(() => {
     if (!currentTrial || (currentTrial.designKind !== "point" && currentTrial.designKind !== "density")) {
@@ -149,7 +160,8 @@ export function EvaluationLabPage() {
   }, [currentTrial, activeSubset]);
 
   const startSession = () => {
-    setTrials(buildCounterbalancedSession(sessionIndex));
+    if (!pairsPayload) return;
+    setTrials(buildCounterbalancedSession(pairsPayload, sessionIndex));
     setCurrentIdx(0);
     setResults([]);
     setSelectedOption("");
@@ -273,15 +285,15 @@ export function EvaluationLabPage() {
         </p>
         <h3 className="mt-1 text-lg font-bold">Timed Paired-Design Study (6 Short Tasks)</h3>
         <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--text-muted)" }}>
-          All three paired comparisons use real <strong>News Crashes.xlsx</strong> data with{" "}
-          <strong>different correct answers</strong>, a verified <strong>&ge; 15% gap</strong> between 1st and 2nd place, and{" "}
-          <strong>matched gap sizes</strong> across the two versions (diff &le; 1.3 percentage points).
+          You will complete <strong>6 short tasks</strong> comparing three pairs of visual designs using real{" "}
+          <strong>News Crashes.xlsx</strong> historical records. Each pair uses two different questions of matched difficulty;
+          specific categories, states, and gap percentages are shown only in the final debrief after all tasks are complete.
         </p>
 
         <ul className="mt-4 list-disc space-y-1 ps-5 text-sm">
-          <li><strong>Pie vs Bar:</strong> Highest crash type in Million-plus cities vs All other places (36.8% vs 38.1% gap).</li>
-          <li><strong>Rainbow vs Viridis:</strong> Peak weekday for Hit From Back vs Fixed Object Collision (16.2% vs 15.1% gap).</li>
-          <li><strong>Point vs Density Map:</strong> 2022 (Uttar Pradesh vs Rajasthan) vs 2023 (Madhya Pradesh vs Karnataka) (29.5% vs 29.5% gap).</li>
+          <li><strong>Pie vs Bar:</strong> Compare two chart encodings for reported fatal crash frequencies.</li>
+          <li><strong>Rainbow vs Viridis:</strong> Identify peak values using two colour scales on a weekday heatmap.</li>
+          <li><strong>Point vs Density Map:</strong> Compare regional crash concentration using two map styles.</li>
         </ul>
 
         <div className="mt-5 grid grid-cols-1 gap-3 rounded border p-4 text-xs sm:grid-cols-3" style={{ borderColor: "var(--border-color)", backgroundColor: "var(--surface)" }}>

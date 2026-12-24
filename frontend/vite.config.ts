@@ -7,6 +7,16 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ["maplibre-gl"],
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          plotly: ["plotly.js-dist-min"],
+          maplibre: ["maplibre-gl"],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

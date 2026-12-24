@@ -3,15 +3,16 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.routers.analytics import router as analytics_router
 from backend.routers.health import router as health_router
 
 app = FastAPI(
     title="India Road Safety Analytics API",
     description=(
-        "Read-only historical road safety analytics API for the DHV capstone project. "
-        "Currently at Phase 0 (Setup) and Phase 1 (Data Audit)."
+        "Read-only historical road safety analytics API for the DHV capstone project "
+        "(plus POST /api/evaluation for local participant testing logs)."
     ),
-    version="0.1.0",
+    version="0.5.0",
 )
 
 # Allow the local Vite dev server to call the API during development.
@@ -27,3 +28,4 @@ app.add_middleware(
 )
 
 app.include_router(health_router, prefix="/api")
+app.include_router(analytics_router, prefix="/api")

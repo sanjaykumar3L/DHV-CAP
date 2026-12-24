@@ -561,3 +561,39 @@ def post_evaluation(payload: EvaluationSubmission) -> EvaluationResponse:
         total_responses=total,
         record=saved_row,
     )
+
+
+@router.get("/evaluation/export")
+def export_evaluations_csv() -> StreamingResponse:
+    """Download saved local evaluations.csv (header-only if no real sessions exist yet)."""
+    from backend.services import data_store as ds_module
+
+    eval_path = ds_module.EVALUATIONS_CSV
+    if eval_path.is_file():
+        content = eval_path.read_text(encoding="utf-8")
+        row_count = max(0, len(content.splitlines()) - 1)
+    else:
+        headers = [
+            "submitted_at_utc",
+            "participant_id",
+            "session_id",
+            "task_id",
+            "design_variant",
+            "presentation_order",
+            "response_value",
+            "is_correct",
+            "elapsed_ms",
+            "confidence_rating",
+            "notes",
+        ]
+        content = ",".join(headers) + "\n"
+        row_count = 0
+
+    return StreamingResponse(
+        iter([content]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="evaluations.csv"',
+            "X-Record-Count": str(row_count),
+        },
+    )

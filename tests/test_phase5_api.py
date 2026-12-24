@@ -202,6 +202,18 @@ def test_post_evaluation_writes_to_temp_csv(tmp_path: Path, monkeypatch):
     assert client.post("/api/evaluation", json=bad).status_code == 422
 
 
+def test_evaluation_export_header_only_when_missing(tmp_path: Path, monkeypatch):
+    missing_csv = tmp_path / "does_not_exist.csv"
+    monkeypatch.setattr(ds_module, "EVALUATIONS_CSV", missing_csv)
+
+    resp = client.get("/api/evaluation/export")
+    assert resp.status_code == 200
+    assert "text/csv" in resp.headers["content-type"]
+    assert resp.headers["X-Record-Count"] == "0"
+    assert resp.text.splitlines()[0].startswith("submitted_at_utc,participant_id")
+    assert not missing_csv.exists()
+
+
 def test_parallel_summary_and_distributions_requests():
     """Send many concurrent requests to /api/summary and /api/distributions.
 

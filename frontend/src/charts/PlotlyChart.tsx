@@ -79,7 +79,9 @@ export function PlotlyChart({
     }
 
     const observer = new ResizeObserver(() => {
-      Plotly.Plots.resize(el);
+      if (el.isConnected && el.offsetWidth > 0 && el.offsetHeight > 0) {
+        Plotly.Plots.resize(el);
+      }
     });
     observer.observe(el);
 

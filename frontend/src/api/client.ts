@@ -493,3 +493,41 @@ export function fetchHotspots(
 export function fetchQuality(): Promise<QualityResponse> {
   return fetchJson<QualityResponse>("/api/quality");
 }
+
+export interface EvaluationPayload {
+  participant_id: string;
+  session_id: string;
+  task_id: string;
+  design_variant: "A" | "B";
+  presentation_order: number;
+  response_value: string;
+  is_correct: boolean;
+  elapsed_ms: number;
+  confidence_rating: number;
+  notes?: string;
+}
+
+export interface EvaluationApiResponse {
+  status: string;
+  saved_to: string;
+  total_responses: number;
+}
+
+export async function postEvaluation(payload: EvaluationPayload): Promise<EvaluationApiResponse> {
+  const response = await fetch("/api/evaluation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let message = `Failed to save evaluation (HTTP ${response.status})`;
+    try {
+      const body = (await response.json()) as { detail?: string };
+      if (body.detail) message = body.detail;
+    } catch {
+      // Keep default message.
+    }
+    throw new Error(message);
+  }
+  return (await response.json()) as EvaluationApiResponse;
+}

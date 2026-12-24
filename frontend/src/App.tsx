@@ -13,10 +13,10 @@ import { FilterBar } from "./components/FilterBar";
 import { ThemeSelect } from "./components/ThemeSelect";
 import { ConditionsPage } from "./pages/ConditionsPage";
 import { DataMethodsPage } from "./pages/DataMethodsPage";
+import { EvaluationLabPage } from "./pages/EvaluationLabPage";
 import { ExplorePage } from "./pages/ExplorePage";
 import { MapPage } from "./pages/MapPage";
 import { OverviewPage } from "./pages/OverviewPage";
-import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { TimePage } from "./pages/TimePage";
 
 interface NavItem {
@@ -157,7 +157,7 @@ export function App() {
       <main className="min-w-0 flex-1 p-4 sm:p-6 md:p-8">
         <header className="mb-5">
           <p className="text-xs font-medium uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-            DHV Capstone &middot; Phase 7 Views
+            DHV Capstone &middot; Phase 8 Evaluation Lab
           </p>
           <h2 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">
             {activeItem.label}
@@ -185,13 +185,7 @@ export function App() {
         {activeId === "conditions" && <ConditionsPage filters={filters} />}
         {activeId === "explore" && <ExplorePage filters={filters} />}
         {activeId === "data-methods" && <DataMethodsPage />}
-        {activeId === "evaluation-lab" && (
-          <PlaceholderPage
-            title="Evaluation Lab"
-            phase="Planned in Phase 8"
-            description="Timed participant tasks comparing paired visual designs in randomized order with local CSV export. Real participants only — never generated responses."
-          />
-        )}
+        {activeId === "evaluation-lab" && <EvaluationLabPage />}
       </main>
     </div>
   );

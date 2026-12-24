@@ -1,0 +1,683 @@
+{
+  "generated_at_utc": "2026-12-24T10:39:50.993207+00:00",
+  "phase": "Phase 2 - Cleaning & Quality Report",
+  "raw_files_untouched": true,
+  "skipped_optional_demo": "indian_roads_dataset.csv (skipped by user decision)",
+  "excluded_file": "accident_prediction_india.csv (excluded per Section 7D)",
+  "datasets": {
+    "news_crashes": {
+      "source_file": "News Crashes.xlsx",
+      "output_file": "data/processed/news_crashes_clean.parquet",
+      "before": {
+        "rows": 2898,
+        "columns": 17,
+        "columns_with_stray_spaces": [
+          "Month ",
+          "Article Date "
+        ],
+        "unique_states_raw": 30,
+        "month_mismatches_vs_crash_date": 164,
+        "weekday_mismatches_vs_crash_date": 2,
+        "trimmed_string_cells_by_column": {
+          "Location": 126,
+          "Million Plus City": 1,
+          "Crash Type": 642
+        },
+        "missing_age": 728,
+        "multi_value_age": 903,
+        "missing_gender": 263
+      },
+      "after": {
+        "rows": 2898,
+        "columns": 38,
+        "rows_dropped": 0,
+        "unique_states_standardized": 29,
+        "state_changes": {
+          "Chhatisgarh": {
+            "new_value": "Chhattisgarh",
+            "rows_changed": 2
+          },
+          "Jammu": {
+            "new_value": "Jammu and Kashmir",
+            "rows_changed": 40
+          }
+        },
+        "coords_parsed": 2898,
+        "coords_within_india_bbox": 2898,
+        "flagged_2021_crashes": 10,
+        "possible_duplicate_groups": 11,
+        "possible_duplicate_rows": 22,
+        "possible_duplicate_extra_rows": 11,
+        "month_weekday_source": "Derived from Crash Date; original columns preserved as orig_month and orig_crash_day.",
+        "missing_values_filled": 0
+      },
+      "totals_with_vs_without_duplicates": {
+        "dedup_rule": "Keep earliest article_date (tie-break: lowest s_no) within each (crash_date, state, location, killed) group.",
+        "with_duplicates": {
+          "crashes": 2898,
+          "total_killed": 6584,
+          "total_injured": 7812,
+          "by_year": {
+            "2021": {
+              "crashes": 10,
+              "killed": 27,
+              "injured": 33
+            },
+            "2022": {
+              "crashes": 1549,
+              "killed": 3496,
+              "injured": 4145
+            },
+            "2023": {
+              "crashes": 1339,
+              "killed": 3061,
+              "injured": 3634
+            }
+          },
+          "by_road_type": {
+            "NH": {
+              "crashes": 961,
+              "killed": 2379,
+              "injured": 3038
+            },
+            "OR": {
+              "crashes": 1457,
+              "killed": 3006,
+              "injured": 3434
+            },
+            "SH": {
+              "crashes": 480,
+              "killed": 1199,
+              "injured": 1340
+            }
+          },
+          "by_fatality_band": {
+            "1": 1442,
+            "2-3": 937,
+            "4+": 519
+          }
+        },
+        "without_duplicates": {
+          "crashes": 2887,
+          "total_killed": 6551,
+          "total_injured": 7731,
+          "by_year": {
+            "2021": {
+              "crashes": 10,
+              "killed": 27,
+              "injured": 33
+            },
+            "2022": {
+              "crashes": 1543,
+              "killed": 3474,
+              "injured": 4118
+            },
+            "2023": {
+              "crashes": 1334,
+              "killed": 3050,
+              "injured": 3580
+            }
+          },
+          "by_road_type": {
+            "NH": {
+              "crashes": 955,
+              "killed": 2359,
+              "injured": 3013
+            },
+            "OR": {
+              "crashes": 1454,
+              "killed": 3001,
+              "injured": 3390
+            },
+            "SH": {
+              "crashes": 478,
+              "killed": 1191,
+              "injured": 1328
+            }
+          },
+          "by_fatality_band": {
+            "1": 1438,
+            "2-3": 934,
+            "4+": 515
+          }
+        },
+        "difference_removed": {
+          "crashes": 11,
+          "total_killed": 33,
+          "total_injured": 81
+        }
+      },
+      "duplicate_groups": [
+        {
+          "group_id": 1,
+          "crash_date": "2022-01-09",
+          "state": "Gujarat",
+          "location": "Botad",
+          "killed": 5,
+          "row_count": 2,
+          "s_nos": [
+            51,
+            53
+          ],
+          "article_dates": [
+            "2022-01-10",
+            "2022-01-10"
+          ],
+          "injured_values": [
+            10,
+            10
+          ],
+          "road_types": [
+            "SH",
+            "NH"
+          ],
+          "crash_types": [
+            "Hit and Run",
+            "Others"
+          ]
+        },
+        {
+          "group_id": 2,
+          "crash_date": "2022-03-05",
+          "state": "Rajasthan",
+          "location": "Kishanganj",
+          "killed": 1,
+          "row_count": 2,
+          "s_nos": [
+            268,
+            269
+          ],
+          "article_dates": [
+            "2022-03-06",
+            "2022-03-06"
+          ],
+          "injured_values": [
+            1,
+            2
+          ],
+          "road_types": [
+            "NH",
+            "NH"
+          ],
+          "crash_types": [
+            "Others",
+            "Others"
+          ]
+        },
+        {
+          "group_id": 3,
+          "crash_date": "2022-11-06",
+          "state": "Chhattisgarh",
+          "location": "Kotmi",
+          "killed": 3,
+          "row_count": 2,
+          "s_nos": [
+            1282,
+            1287
+          ],
+          "article_dates": [
+            "2022-11-07",
+            "2022-11-08"
+          ],
+          "injured_values": [
+            0,
+            0
+          ],
+          "road_types": [
+            "SH",
+            "OR"
+          ],
+          "crash_types": [
+            "With Parked Vehicle",
+            "With Parked Vehicle"
+          ]
+        },
+        {
+          "group_id": 4,
+          "crash_date": "2022-11-16",
+          "state": "Andhra Pradesh",
+          "location": "Mallepalli",
+          "killed": 4,
+          "row_count": 2,
+          "s_nos": [
+            1312,
+            1331
+          ],
+          "article_dates": [
+            "2022-11-16",
+            "2022-11-17"
+          ],
+          "injured_values": [
+            8,
+            0
+          ],
+          "road_types": [
+            "NH",
+            "NH"
+          ],
+          "crash_types": [
+            "Head On Collision",
+            "Head On Collision"
+          ]
+        },
+        {
+          "group_id": 5,
+          "crash_date": "2022-11-30",
+          "state": "Andhra Pradesh",
+          "location": "Kodumur",
+          "killed": 3,
+          "row_count": 2,
+          "s_nos": [
+            1385,
+            1394
+          ],
+          "article_dates": [
+            "2022-11-30",
+            "2022-12-01"
+          ],
+          "injured_values": [
+            0,
+            2
+          ],
+          "road_types": [
+            "SH",
+            "SH"
+          ],
+          "crash_types": [
+            "Head On Collision",
+            "Others"
+          ]
+        },
+        {
+          "group_id": 6,
+          "crash_date": "2022-11-30",
+          "state": "Uttar Pradesh",
+          "location": "Tappe Sipah",
+          "killed": 6,
+          "row_count": 2,
+          "s_nos": [
+            1386,
+            1388
+          ],
+          "article_dates": [
+            "2022-11-30",
+            "2022-12-01"
+          ],
+          "injured_values": [
+            13,
+            13
+          ],
+          "road_types": [
+            "NH",
+            "NH"
+          ],
+          "crash_types": [
+            "Head On Collision",
+            "Head On Collision"
+          ]
+        },
+        {
+          "group_id": 7,
+          "crash_date": "2023-04-08",
+          "state": "Maharashtra",
+          "location": "Malad",
+          "killed": 1,
+          "row_count": 2,
+          "s_nos": [
+            1938,
+            1945
+          ],
+          "article_dates": [
+            "2023-04-08",
+            "2023-04-09"
+          ],
+          "injured_values": [
+            36,
+            36
+          ],
+          "road_types": [
+            "OR",
+            "OR"
+          ],
+          "crash_types": [
+            "Run Off Road",
+            "Run Off Road"
+          ]
+        },
+        {
+          "group_id": 8,
+          "crash_date": "2023-05-05",
+          "state": "Uttar Pradesh",
+          "location": "Bahraich",
+          "killed": 5,
+          "row_count": 2,
+          "s_nos": [
+            2075,
+            2085
+          ],
+          "article_dates": [
+            "2023-05-05",
+            "2023-05-06"
+          ],
+          "injured_values": [
+            10,
+            10
+          ],
+          "road_types": [
+            "OR",
+            "SH"
+          ],
+          "crash_types": [
+            "Head On Collision",
+            "Hit From Side"
+          ]
+        },
+        {
+          "group_id": 9,
+          "crash_date": "2023-06-27",
+          "state": "Odisha",
+          "location": "Pungar",
+          "killed": 3,
+          "row_count": 2,
+          "s_nos": [
+            2322,
+            2329
+          ],
+          "article_dates": [
+            "2023-06-27",
+            "2023-06-28"
+          ],
+          "injured_values": [
+            0,
+            0
+          ],
+          "road_types": [
+            "NH",
+            "NH"
+          ],
+          "crash_types": [
+            "Head On Collision",
+            "Head On Collision"
+          ]
+        },
+        {
+          "group_id": 10,
+          "crash_date": "2023-07-18",
+          "state": "Karnataka",
+          "location": "Baikampadi",
+          "killed": 1,
+          "row_count": 2,
+          "s_nos": [
+            2421,
+            2430
+          ],
+          "article_dates": [
+            "2023-07-19",
+            "2023-07-22"
+          ],
+          "injured_values": [
+            0,
+            0
+          ],
+          "road_types": [
+            "NH",
+            "NH"
+          ],
+          "crash_types": [
+            "Hit From Back",
+            "Hit From Back"
+          ]
+        },
+        {
+          "group_id": 11,
+          "crash_date": "2023-07-31",
+          "state": "Uttar Pradesh",
+          "location": "Laxmanpur Block",
+          "killed": 1,
+          "row_count": 2,
+          "s_nos": [
+            2456,
+            2462
+          ],
+          "article_dates": [
+            "2023-07-31",
+            "2023-08-01"
+          ],
+          "injured_values": [
+            7,
+            8
+          ],
+          "road_types": [
+            "OR",
+            "OR"
+          ],
+          "crash_types": [
+            "Head On Collision",
+            "Others"
+          ]
+        }
+      ],
+      "notes": [
+        "All crashes are fatal; fatality_band (1, 2-3, 4+) measures crash magnitude, not severity class.",
+        "Coordinate precision is not verified.",
+        "2021-dated crashes (10 rows, 2021-12-30 and 2021-12-31) are flagged and retained.",
+        "Near-duplicate spellings observed outside exact-key matching (e.g., Godari/Ghodari and Semartal/Seemartal) are NOT auto-merged.",
+        "State 'Jammu' was standardized to 'Jammu and Kashmir'; note that a few locations in that label (e.g., Kiari, Sasoma) may require regional verification during spatial integration in Phase 3."
+      ]
+    },
+    "ra2019_state_rates": {
+      "source_file": "RA2019_A2.csv",
+      "output_file": "data/processed/ra2019_state_rates_clean.parquet",
+      "before": {
+        "rows": 37,
+        "columns": 21,
+        "total_summary_rows": 1,
+        "headers_with_extra_spaces": 7
+      },
+      "after": {
+        "rows": 36,
+        "rows_removed_total_summary": 1,
+        "removed_total_values": {
+          "2016_accidents": 480652,
+          "2017_accidents": 464910,
+          "2018_accidents": 467044,
+          "2019_accidents": 449002
+        },
+        "sum_matches_removed_total": {
+          "2016_matches_total": true,
+          "2017_matches_total": true,
+          "2018_matches_total": true,
+          "2019_matches_total": true
+        },
+        "missing_values_retained_by_column": {
+          "Total Number of Accidents Per Lakh Population - 2016": 1,
+          "Total Number of Accidents Per Lakh Population - 2017": 1,
+          "Total Number of Accidents Per Lakh Population - 2018": 1,
+          "Total Number of Accidents Per Lakh Population - 2019": 1,
+          "Total Number of Road Accidents per 10,000 Vehicles - 2018": 1,
+          "Total Number of Road Accidents per 10,000 Vehicles - 2019": 1
+        },
+        "missing_states_detail": {
+          "Total Number of Accidents Per Lakh Population - 2016": [
+            "Telangana"
+          ],
+          "Total Number of Accidents Per Lakh Population - 2017": [
+            "Telangana"
+          ],
+          "Total Number of Accidents Per Lakh Population - 2018": [
+            "Telangana"
+          ],
+          "Total Number of Accidents Per Lakh Population - 2019": [
+            "Telangana"
+          ],
+          "Total Number of Road Accidents per 10,000 Vehicles - 2018": [
+            "Daman and Diu"
+          ],
+          "Total Number of Road Accidents per 10,000 Vehicles - 2019": [
+            "Daman and Diu"
+          ]
+        },
+        "missing_values_filled": 0
+      }
+    },
+    "national_trends": {
+      "source_file": "Road_Accidents_India.xls",
+      "output_file": "data/processed/national_trends_clean.parquet",
+      "before": {
+        "rows": 27,
+        "columns": 16,
+        "years_recorded": [
+          1970,
+          1980,
+          1990,
+          1994,
+          1995,
+          1996,
+          1997,
+          1998,
+          1999,
+          2000,
+          2001,
+          2002,
+          2003,
+          2004,
+          2005,
+          2006,
+          2007,
+          2008,
+          2009,
+          2010,
+          2011,
+          2012,
+          2013,
+          2014,
+          2015,
+          2016,
+          2017
+        ]
+      },
+      "after": {
+        "rows": 27,
+        "rows_interpolated_or_added": 0,
+        "gaps_flagged": [
+          {
+            "from_year": 1970,
+            "to_year": 1980,
+            "gap_years": 10
+          },
+          {
+            "from_year": 1980,
+            "to_year": 1990,
+            "gap_years": 10
+          },
+          {
+            "from_year": 1990,
+            "to_year": 1994,
+            "gap_years": 4
+          }
+        ],
+        "missing_columns_in_2017_retained": [
+          "Total Number of Registered Motor Vehicles (in thousands)",
+          "Road Length (in kms)",
+          "Number of Accidents per Ten Thousand Vehicles",
+          "Number of Accidents per Ten Thousand Kms of Roads",
+          "Number of Persons Killed Per Ten Thousand Vehicles",
+          "Number of Persons Killed per Ten Thousand Kms of Roads",
+          "Number of Persons Injured Per Ten Thousand Vehicles",
+          "Number of Persons Injured Per Ten Thousand Kms of Roads"
+        ],
+        "missing_values_filled": 0,
+        "chart_rule": "Display recorded points honestly with explicit breaks/markers; never interpolate or space years evenly."
+      }
+    },
+    "time_of_day_2001_2014": {
+      "source_file": "only_road_accidents_data3.csv",
+      "output_file": "data/processed/time_of_day_2001_2014_clean.parquet",
+      "before": {
+        "rows": 490,
+        "columns": 11,
+        "unique_states": 35,
+        "missing_values": 0
+      },
+      "after": {
+        "rows": 490,
+        "unique_states": 35,
+        "year_min": 2001,
+        "year_max": 2014,
+        "row_sum_mismatches_vs_total": 0,
+        "has_telangana": false,
+        "yearly_totals": {
+          "2001": 323720,
+          "2002": 335707,
+          "2003": 336468,
+          "2004": 361343,
+          "2005": 390378,
+          "2006": 394432,
+          "2007": 418657,
+          "2008": 415855,
+          "2009": 421628,
+          "2010": 430654,
+          "2011": 440123,
+          "2012": 440042,
+          "2013": 443001,
+          "2014": 450898
+        }
+      }
+    },
+    "monthly_2001_2014": {
+      "source_file": "only_road_accidents_data_month2.csv",
+      "output_file": "data/processed/monthly_2001_2014_clean.parquet",
+      "before": {
+        "rows": 490,
+        "columns": 15,
+        "unique_states": 37,
+        "missing_values": 0
+      },
+      "after": {
+        "rows": 490,
+        "unique_states": 35,
+        "state_changes": {
+          "D&N Haveli": {
+            "new_value": "D & N Haveli",
+            "rows_changed": 1,
+            "years_affected": [
+              2014
+            ]
+          },
+          "Delhi Ut": {
+            "new_value": "Delhi (Ut)",
+            "rows_changed": 1,
+            "years_affected": [
+              2014
+            ]
+          }
+        },
+        "matches_data3_state_set": true,
+        "year_min": 2001,
+        "year_max": 2014,
+        "row_sum_mismatches_vs_total": 0,
+        "has_telangana": false,
+        "yearly_totals": {
+          "2001": 323720,
+          "2002": 335707,
+          "2003": 336468,
+          "2004": 361343,
+          "2005": 390378,
+          "2006": 394432,
+          "2007": 418657,
+          "2008": 415855,
+          "2009": 421628,
+          "2010": 430654,
+          "2011": 440123,
+          "2012": 440042,
+          "2013": 443001,
+          "2014": 450898
+        }
+      }
+    }
+  },
+  "cross_checks": {
+    "data3_and_month2_yearly_totals_match": true,
+    "note": "data3 and month2 remain separate tables; their totals match each other for 2001-2014 but are lower than Road_Accidents_India.xls in some years (e.g., 2001: 323,720 vs 405,637). Never merge rows across sources."
+  }
+}

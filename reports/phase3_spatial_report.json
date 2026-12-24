@@ -1,0 +1,362 @@
+{
+  "generated_at_utc": "2026-12-24T10:43:53.506426+00:00",
+  "phase": "Phase 3 - Spatial Integration",
+  "crs": {
+    "storage_crs": "EPSG:4326",
+    "metric_crs": "EPSG:7755",
+    "metric_crs_name": "WGS 84 / India NSF LCC (units: metres)"
+  },
+  "boundary_source": {
+    "name": "India State Boundary Shapefile (Survey of India outline, post-2019 J&K/Ladakh split & 2020 DNHDD merger)",
+    "repository": "https://github.com/AnujTiwari/India-State-and-Country-Shapefile-Updated-Jan-2020",
+    "commit_sha": "90b700cf2459be79b66f677a6e2c8dd2eff17c30",
+    "commit_date_utc": "2022-09-08T07:10:07Z",
+    "file_base": "India_State_Boundary",
+    "original_crs": "EPSG:3857",
+    "license_note": "No formal SPDX license file in repository; README permits personal/academic use with attribution.",
+    "notes": "Depicts Survey of India external boundaries with Ladakh separate from Jammu and Kashmir, and merged Dadra and Nagar Haveli and Daman and Diu. README prose says '9 Union Territories', but the shapefile dissolves cleanly to 36 unique units (28 states + 8 UTs)."
+  },
+  "boundary_metadata": {
+    "raw_feature_count": 37,
+    "dissolved_state_ut_count": 36,
+    "invalid_geometries_fixed": [
+      "Assam"
+    ],
+    "invalid_geometries_remaining": 0,
+    "state_name_standardizations": {
+      "Andaman & Nicobar": "Andaman and Nicobar Islands",
+      "Chhattishgarh": "Chhattisgarh",
+      "Telengana": "Telangana",
+      "Tamilnadu": "Tamil Nadu",
+      "Daman and Diu and Dadra and Nagar Haveli": "Dadra and Nagar Haveli and Daman and Diu"
+    },
+    "has_separate_ladakh_and_jk": true,
+    "jammu_and_kashmir_bbox_4326": [
+      73.3961,
+      32.2753,
+      76.8093,
+      35.155
+    ],
+    "ladakh_bbox_4326": [
+      72.5128,
+      32.3375,
+      80.3421,
+      37.097
+    ]
+  },
+  "outputs": {
+    "boundaries_geoparquet": "data/processed/india_states_boundaries.parquet",
+    "boundaries_geojson": "data/processed/india_states_boundaries.geojson",
+    "crashes_spatial_geoparquet": "data/processed/news_crashes_spatial.parquet",
+    "boundaries_geojson_size_kb": 1445.5
+  },
+  "join_summary": {
+    "total_crashes": 2898,
+    "joined_within_polygon": 2894,
+    "joined_nearest_fallback": 4,
+    "max_nearest_fallback_distance_km": 0.29,
+    "stated_state_matches_spatial_state": 2881,
+    "stated_state_mismatch_count": 17,
+    "original_state_overwritten": false,
+    "spatial_crashes_in_ladakh": 2,
+    "spatial_crashes_in_jammu_and_kashmir": 38
+  },
+  "mismatch_pairs": [
+    {
+      "stated_state": "Punjab",
+      "spatial_state": "Chandigarh",
+      "count": 3
+    },
+    {
+      "stated_state": "Jammu and Kashmir",
+      "spatial_state": "Ladakh",
+      "count": 2
+    },
+    {
+      "stated_state": "Chandigarh",
+      "spatial_state": "Punjab",
+      "count": 2
+    },
+    {
+      "stated_state": "Madhya Pradesh",
+      "spatial_state": "Uttar Pradesh",
+      "count": 2
+    },
+    {
+      "stated_state": "Uttar Pradesh",
+      "spatial_state": "Haryana",
+      "count": 2
+    },
+    {
+      "stated_state": "Gujarat",
+      "spatial_state": "Madhya Pradesh",
+      "count": 1
+    },
+    {
+      "stated_state": "Bihar",
+      "spatial_state": "Uttar Pradesh",
+      "count": 1
+    },
+    {
+      "stated_state": "Jharkhand",
+      "spatial_state": "Chhattisgarh",
+      "count": 1
+    },
+    {
+      "stated_state": "Punjab",
+      "spatial_state": "Haryana",
+      "count": 1
+    },
+    {
+      "stated_state": "Tamil Nadu",
+      "spatial_state": "Kerala",
+      "count": 1
+    },
+    {
+      "stated_state": "Uttar Pradesh",
+      "spatial_state": "Uttarakhand",
+      "count": 1
+    }
+  ],
+  "mismatches": [
+    {
+      "s_no": 175,
+      "crash_date": "2022-02-11",
+      "stated_state": "Gujarat",
+      "orig_state": "Gujarat",
+      "spatial_state": "Madhya Pradesh",
+      "location": "Sihora",
+      "latitude": 23.488213,
+      "longitude": 80.107694,
+      "killed": 2,
+      "join_method": "within",
+      "distance_to_stated_state_km": 569.54
+    },
+    {
+      "s_no": 2856,
+      "crash_date": "2023-12-10",
+      "stated_state": "Jharkhand",
+      "orig_state": "Jharkhand",
+      "spatial_state": "Chhattisgarh",
+      "location": "Mulmula",
+      "latitude": 21.924685,
+      "longitude": 82.353687,
+      "killed": 5,
+      "join_method": "within",
+      "distance_to_stated_state_km": 179.65
+    },
+    {
+      "s_no": 1205,
+      "crash_date": "2022-10-19",
+      "stated_state": "Jammu and Kashmir",
+      "orig_state": "Jammu",
+      "spatial_state": "Ladakh",
+      "location": "Sasoma",
+      "latitude": 34.900883,
+      "longitude": 77.482245,
+      "killed": 2,
+      "join_method": "within",
+      "distance_to_stated_state_km": 161.57
+    },
+    {
+      "s_no": 2547,
+      "crash_date": "2023-08-19",
+      "stated_state": "Jammu and Kashmir",
+      "orig_state": "Jammu",
+      "spatial_state": "Ladakh",
+      "location": "Kiari",
+      "latitude": 33.478381,
+      "longitude": 78.129423,
+      "killed": 9,
+      "join_method": "within",
+      "distance_to_stated_state_km": 124.85
+    },
+    {
+      "s_no": 1336,
+      "crash_date": "2022-11-16",
+      "stated_state": "Madhya Pradesh",
+      "orig_state": "Madhya Pradesh",
+      "spatial_state": "Uttar Pradesh",
+      "location": "Gajner",
+      "latitude": 26.284292,
+      "longitude": 80.066023,
+      "killed": 2,
+      "join_method": "within",
+      "distance_to_stated_state_km": 91.04
+    },
+    {
+      "s_no": 101,
+      "crash_date": "2022-01-23",
+      "stated_state": "Bihar",
+      "orig_state": "Bihar",
+      "spatial_state": "Uttar Pradesh",
+      "location": "Bahadurpur",
+      "latitude": 25.192411,
+      "longitude": 82.827055,
+      "killed": 2,
+      "join_method": "within",
+      "distance_to_stated_state_km": 51.68
+    },
+    {
+      "s_no": 2121,
+      "crash_date": "2023-05-14",
+      "stated_state": "Uttar Pradesh",
+      "orig_state": "Uttar Pradesh",
+      "spatial_state": "Haryana",
+      "location": "Sector 106",
+      "latitude": 28.49618,
+      "longitude": 77.002533,
+      "killed": 2,
+      "join_method": "within",
+      "distance_to_stated_state_km": 29.36
+    },
+    {
+      "s_no": 2363,
+      "crash_date": "2023-07-05",
+      "stated_state": "Uttar Pradesh",
+      "orig_state": "Uttar Pradesh",
+      "spatial_state": "Haryana",
+      "location": "Jharsa",
+      "latitude": 28.446435,
+      "longitude": 77.05158,
+      "killed": 4,
+      "join_method": "within",
+      "distance_to_stated_state_km": 26.9
+    },
+    {
+      "s_no": 1248,
+      "crash_date": "2022-10-29",
+      "stated_state": "Punjab",
+      "orig_state": "Punjab",
+      "spatial_state": "Chandigarh",
+      "location": "Sector 28",
+      "latitude": 30.716841,
+      "longitude": 76.804586,
+      "killed": 1,
+      "join_method": "within",
+      "distance_to_stated_state_km": 4.08
+    },
+    {
+      "s_no": 1441,
+      "crash_date": "2022-12-10",
+      "stated_state": "Uttar Pradesh",
+      "orig_state": "Uttar Pradesh",
+      "spatial_state": "Uttarakhand",
+      "location": "Gadarpur",
+      "latitude": 29.039287,
+      "longitude": 79.251906,
+      "killed": 1,
+      "join_method": "within",
+      "distance_to_stated_state_km": 3.15
+    },
+    {
+      "s_no": 2286,
+      "crash_date": "2023-06-17",
+      "stated_state": "Punjab",
+      "orig_state": "Punjab",
+      "spatial_state": "Chandigarh",
+      "location": "Light Point",
+      "latitude": 30.691489,
+      "longitude": 76.802766,
+      "killed": 2,
+      "join_method": "within",
+      "distance_to_stated_state_km": 2.12
+    },
+    {
+      "s_no": 764,
+      "crash_date": "2022-06-28",
+      "stated_state": "Chandigarh",
+      "orig_state": "Chandigarh",
+      "spatial_state": "Punjab",
+      "location": "Nayagaon",
+      "latitude": 30.776449,
+      "longitude": 76.791677,
+      "killed": 1,
+      "join_method": "within",
+      "distance_to_stated_state_km": 0.56
+    },
+    {
+      "s_no": 2019,
+      "crash_date": "2023-04-22",
+      "stated_state": "Punjab",
+      "orig_state": "Punjab",
+      "spatial_state": "Chandigarh",
+      "location": "Dhanas",
+      "latitude": 30.766653,
+      "longitude": 76.748279,
+      "killed": 1,
+      "join_method": "within",
+      "distance_to_stated_state_km": 0.53
+    },
+    {
+      "s_no": 1757,
+      "crash_date": "2023-02-16",
+      "stated_state": "Madhya Pradesh",
+      "orig_state": "Madhya Pradesh",
+      "spatial_state": "Uttar Pradesh",
+      "location": "Chitrakoot",
+      "latitude": 25.183602,
+      "longitude": 80.868484,
+      "killed": 5,
+      "join_method": "within",
+      "distance_to_stated_state_km": 0.4
+    },
+    {
+      "s_no": 1461,
+      "crash_date": "2022-12-14",
+      "stated_state": "Punjab",
+      "orig_state": "Punjab",
+      "spatial_state": "Haryana",
+      "location": "Baddi Rd",
+      "latitude": 30.810867,
+      "longitude": 76.851712,
+      "killed": 2,
+      "join_method": "within",
+      "distance_to_stated_state_km": 0.38
+    },
+    {
+      "s_no": 2298,
+      "crash_date": "2023-06-20",
+      "stated_state": "Chandigarh",
+      "orig_state": "Chandigarh",
+      "spatial_state": "Punjab",
+      "location": "Phase 3",
+      "latitude": 30.701207,
+      "longitude": 76.738115,
+      "killed": 1,
+      "join_method": "within",
+      "distance_to_stated_state_km": 0.11
+    },
+    {
+      "s_no": 886,
+      "crash_date": "2022-07-30",
+      "stated_state": "Tamil Nadu",
+      "orig_state": "Tamil Nadu",
+      "spatial_state": "Kerala",
+      "location": "Chinnar Bridge",
+      "latitude": 10.353408,
+      "longitude": 77.219645,
+      "killed": 2,
+      "join_method": "within",
+      "distance_to_stated_state_km": 0.05
+    }
+  ],
+  "ra2019_boundary_alignment": {
+    "ra2019_count": 36,
+    "boundary_count": 36,
+    "exact_matches": 34,
+    "only_in_ra2019": [
+      "Dadra and Nagar Haveli",
+      "Daman and Diu"
+    ],
+    "only_in_boundaries": [
+      "Dadra and Nagar Haveli and Daman and Diu",
+      "Ladakh"
+    ],
+    "note": "RA2019_A2.csv reflects 2019 administrative units (unified Jammu and Kashmir; separate Dadra and Nagar Haveli and Daman and Diu). Post-2020 boundaries have separate Ladakh + J&K and merged Dadra and Nagar Haveli and Daman and Diu. Keep historical 2019 figures unsplit and document this boundary vintage difference on the choropleth map."
+  },
+  "skipped_external_steps": {
+    "osm_road_matching": "Skipped per user instruction.",
+    "open_meteo_historical_weather": "Not fetched in Phase 3 (optional estimate; no unrequested bulk external calls made)."
+  }
+}

@@ -5,6 +5,7 @@ certifi==2026.11.20
 click==8.5.1
 et-xmlfile==2.0.0
 fastapi==0.168.4
+geopandas==1.2.1
 h11==0.16.0
 httpcore==1.0.9
 httpx==0.29.0
@@ -20,8 +21,11 @@ pyarrow==27.0.0
 pydantic==2.14.4
 pydantic-core==2.50.5
 pygments==2.21.1
+pyogrio==0.13.0
+pyproj==3.8.0
 pytest==9.2.0
 python-dateutil==4.0.0
+shapely==2.2.0
 starlette==1.11.2
 typing-extensions==4.16.0
 typing-inspection==0.4.5

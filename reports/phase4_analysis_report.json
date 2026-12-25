@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-24T13:38:17.165585+00:00",
+  "generated_at_utc": "2026-12-25T07:22:50.733244+00:00",
   "phase": "Phase 4 - Statistical, Temporal, Choropleth & City-Level Cluster Analysis",
   "artifacts": [
     "analysis_primary.json",
@@ -108,7 +108,7 @@
         "cramers_v": 0.372,
         "expected_cells_below_5": 0,
         "total_cells": 6,
-        "interpretation": "Compares million-plus cities with all other places across fatality bands (1, 2-3, 4+). Describes association only, not causation, and is subject to possible media/reporting bias (smaller-fatality crashes are more likely to be reported inside metro editions than in distant areas)."
+        "interpretation": "Compares million-plus cities with all other places across fatality bands (1, 2-3, 4+). Describes association only, not causation; reporting bias is a possible explanation."
       },
       "road_type_vs_killed_kruskal": {
         "test": "Kruskal-Wallis H",

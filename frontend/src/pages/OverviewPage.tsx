@@ -217,7 +217,7 @@ export function OverviewPage({
     {
       label: "Total killed",
       value: s.total_killed.toLocaleString(),
-      accent: colors.highFatality,
+      accent: colors.tertiary,
     },
     {
       label: "Total injured",
@@ -228,7 +228,7 @@ export function OverviewPage({
       label: "Median killed / crash",
       value: String(s.median_killed_per_crash ?? "n/a"),
       sub: `Mean ${s.mean_killed_per_crash ?? "n/a"} · Max ${s.max_killed_single_crash ?? "n/a"}`,
-      accent: colors.highFatality,
+      accent: colors.tertiary,
     },
   ];
 
@@ -288,7 +288,7 @@ export function OverviewPage({
                       return colors.muted;
                     }
                     return (
-                      colors.fatalityBand[i.label as "1" | "2-3" | "4+"] ?? colors.highFatality
+                      colors.fatalityBand[i.label as "1" | "2-3" | "4+"] ?? colors.fatalityBand["4+"]
                     );
                   }),
                 },
@@ -372,7 +372,11 @@ export function OverviewPage({
               texttemplate: "<b>%{label}</b><br>%{value:,}",
               hovertemplate:
                 "<b>%{label}</b><br>Crashes: %{value:,} (%{percentRoot:.1%})<br>Killed: %{customdata:,}<extra></extra>",
+              pathbar: { visible: false },
+              root: { color: "rgba(0,0,0,0)" },
+              tiling: { pad: 0 },
               marker: {
+                pad: { t: 0, l: 0, r: 0, b: 0 },
                 colors: stateTreemap.values,
                 colorscale: theme === "dark" ? "Viridis" : "YlGnBu",
                 reversescale: theme !== "dark",
@@ -381,7 +385,7 @@ export function OverviewPage({
               },
             } as unknown as Plotly.Data,
           ]}
-          layout={{ margin: { l: 4, r: 4, t: 4, b: 4 } }}
+          layout={{ margin: { l: 0, r: 0, t: 0, b: 0 } }}
         />
       </ChartCard>
 

@@ -21,6 +21,7 @@ import { useResolvedTheme } from "../components/ThemeSelect";
 import {
   formatFatalityBand,
   formatRoadType,
+  formatStrikingObject,
   getSemanticColors,
 } from "../utils/display";
 
@@ -314,9 +315,9 @@ export function MapPage({ filters }: MapPageProps) {
             "circle-color": [
               "match",
               ["get", "fatality_band"],
-              "4+", colors.highFatality,
-              "2-3", colors.mediumFatality,
-              colors.lowFatality,
+              "4+", colors.fatalityBand["4+"],
+              "2-3", colors.fatalityBand["2-3"],
+              colors.fatalityBand["1"],
             ],
             "circle-opacity": 0.45,
             "circle-stroke-width": 0.3,
@@ -377,7 +378,7 @@ export function MapPage({ filters }: MapPageProps) {
               60, 13,
               180, 24,
             ],
-            "circle-color": colors.highFatality,
+            "circle-color": colors.crashes,
             "circle-opacity": 0.72,
             "circle-stroke-width": 1.5,
             "circle-stroke-color": "#ffffff",
@@ -527,10 +528,10 @@ export function MapPage({ filters }: MapPageProps) {
   };
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2">
       {/* Compact single-row layer switcher */}
       <section
-        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5"
         style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)" }}
       >
         <div className="flex flex-wrap gap-1.5">
@@ -649,7 +650,7 @@ export function MapPage({ filters }: MapPageProps) {
       )}
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
-        {/* Full-height Map Canvas fitting all of India */}
+        {/* Full-height Map Canvas fitting all of India inside 1366x768 with no page scroll */}
         <section
           ref={wrapperRef}
           className={
@@ -661,7 +662,7 @@ export function MapPage({ filters }: MapPageProps) {
         >
           <div
             ref={mapDivRef}
-            className={isFullscreen ? "h-dvh w-full" : "h-[calc(100dvh-165px)] min-h-[470px] w-full"}
+            className={isFullscreen ? "h-dvh w-full" : "h-[calc(100dvh-186px)] min-h-[420px] w-full"}
             aria-label="Interactive road safety map of India"
           />
 
@@ -708,7 +709,7 @@ export function MapPage({ filters }: MapPageProps) {
 
         {/* Legend & Selection Details */}
         <aside
-          className="flex flex-col justify-between gap-3 rounded-lg border p-3.5 text-xs"
+          className="flex flex-col justify-between gap-2 overflow-y-auto rounded-lg border p-3 text-xs lg:max-h-[calc(100dvh-184px)]"
           style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)" }}
         >
           <div className="space-y-3">
@@ -719,21 +720,21 @@ export function MapPage({ filters }: MapPageProps) {
                   <li className="flex items-center gap-2">
                     <span
                       className="inline-block h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: colors.lowFatality }}
+                      style={{ backgroundColor: colors.fatalityBand["1"] }}
                     />
                     {formatFatalityBand("1")}
                   </li>
                   <li className="flex items-center gap-2">
                     <span
                       className="inline-block h-3 w-3 rounded-full"
-                      style={{ backgroundColor: colors.mediumFatality }}
+                      style={{ backgroundColor: colors.fatalityBand["2-3"] }}
                     />
                     {formatFatalityBand("2-3")}
                   </li>
                   <li className="flex items-center gap-2">
                     <span
                       className="inline-block h-3.5 w-3.5 rounded-full"
-                      style={{ backgroundColor: colors.highFatality }}
+                      style={{ backgroundColor: colors.fatalityBand["4+"] }}
                     />
                     {formatFatalityBand("4+")}
                   </li>
@@ -749,7 +750,7 @@ export function MapPage({ filters }: MapPageProps) {
               )}
               {mode === "clusters" && (
                 <p className="mt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
-                  Circle size shows crashes grouped within {epsKm} km ({hotspots?.cluster_count ?? 0} city-level clusters;{" "}
+                  Indigo circle size shows crashes grouped within {epsKm} km ({hotspots?.cluster_count ?? 0} city-level clusters;{" "}
                   {hotspots?.excluded_mismatch_count ?? 0} large border mismatches left out).
                 </p>
               )}
@@ -809,7 +810,7 @@ export function MapPage({ filters }: MapPageProps) {
                   <div>
                     <dt className="inline font-semibold">Vehicles: </dt>
                     <dd className="inline">
-                      {selectedCrash.vehicle_1} / {selectedCrash.vehicle_object_2}
+                      {selectedCrash.vehicle_1} / {formatStrikingObject(selectedCrash.vehicle_object_2)}
                     </dd>
                   </div>
                   <div>

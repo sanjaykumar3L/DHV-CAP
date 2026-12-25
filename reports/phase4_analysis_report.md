@@ -1,6 +1,6 @@
 # Phase 4 Analysis Report (CO2 & CO3)
 
-- **Generated (UTC):** 2026-12-24T13:38:17.165585+00:00
+- **Generated (UTC):** 2026-12-25T07:22:50.733244+00:00
 - **Rule:** All datasets remain strictly separate. Findings describe statistical **associations, never causes**.
 
 ## 1. Primary Dataset Associations (`News Crashes.xlsx`, 2021-12-30 to 2023-12-30, fatal only)
@@ -18,7 +18,7 @@
 | `day_type` × `killed` (Mann-Whitney U) | U = 954725.0 | p = 0.075 | Median killed: Weekday=2.0 (mean 2.31), Weekend=1.0 (mean 2.18) |
 | `vehicle_1` (top 6) × `killed` (Kruskal-Wallis) | H = 596.531 | p < 0.001 | Top groups compared |
 
-> **Note on the city comparison:** Compares million-plus cities with all other places across fatality bands (1, 2-3, 4+). Describes association only, not causation, and is subject to possible media/reporting bias (smaller-fatality crashes are more likely to be reported inside metro editions than in distant areas).
+> **Note on the city comparison:** Compares million-plus cities with all other places across fatality bands (1, 2-3, 4+). Describes association only, not causation; reporting bias is a possible explanation.
 
 ## 2. National Trends (`Road_Accidents_India.xls`, 1970, 1980, 1990, 1994–2017)
 

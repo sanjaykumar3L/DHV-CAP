@@ -14,6 +14,7 @@ import { useResolvedTheme } from "../components/ThemeSelect";
 import {
   formatFatalityBand,
   formatRoadType,
+  formatStrikingObject,
   getSemanticColors,
 } from "../utils/display";
 import { topCategoryFinding } from "../utils/findings";
@@ -69,13 +70,13 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
     };
   }, [filters]);
 
-  // Vehicle 1 vs Vehicle/Object 2 heatmap (top 8 x top 8).
+  // Vehicle 1 vs Vehicle/Object 2 heatmap (top 8 x top 8; "Nil" displayed as "No other vehicle/object").
   const vehicleHeatmap = useMemo(() => {
     const v1Counts = new Map<string, number>();
     const v2Counts = new Map<string, number>();
     for (const r of rows) {
       const k1 = r.vehicle_1 || "Unknown";
-      const k2 = r.vehicle_object_2 || "Unknown";
+      const k2 = formatStrikingObject(r.vehicle_object_2 || "Unknown");
       v1Counts.set(k1, (v1Counts.get(k1) ?? 0) + 1);
       v2Counts.set(k2, (v2Counts.get(k2) ?? 0) + 1);
     }
@@ -83,7 +84,11 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
     const topV2 = [...v2Counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k);
     const z = topV1.map((x1) =>
       topV2.map((x2) =>
-        rows.filter((r) => (r.vehicle_1 || "Unknown") === x1 && (r.vehicle_object_2 || "Unknown") === x2).length
+        rows.filter(
+          (r) =>
+            (r.vehicle_1 || "Unknown") === x1 &&
+            formatStrikingObject(r.vehicle_object_2 || "Unknown") === x2
+        ).length
       )
     );
 
@@ -97,6 +102,34 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
     });
 
     return { topV1, topV2, z, peakPair };
+  }, [rows]);
+
+  // 100% stacked fatality-band shares for Million-plus cities vs All other places.
+  const cityStacked = useMemo(() => {
+    const groups = [
+      { key: true, label: "Million-plus cities" },
+      { key: false, label: "All other places" },
+    ];
+    const bands: Array<"1" | "2-3" | "4+"> = ["1", "2-3", "4+"];
+    const totals = groups.map((g) => rows.filter((r) => r.is_million_plus_city === g.key).length);
+
+    const series = bands.map((band) => {
+      const counts = groups.map(
+        (g) =>
+          rows.filter((r) => r.is_million_plus_city === g.key && r.fatality_band === band).length
+      );
+      const pcts = counts.map((c, idx) => (totals[idx] > 0 ? Number(((c / totals[idx]) * 100).toFixed(1)) : 0));
+      return { band, counts, pcts };
+    });
+
+    const metro1Pct = series[0]?.pcts[0] ?? 0;
+    const other1Pct = series[0]?.pcts[1] ?? 0;
+    const finding =
+      totals[0] === 0 && totals[1] === 0
+        ? "No matching records in current view."
+        : `1-killed share: ${metro1Pct}% in million-plus cities (n=${totals[0].toLocaleString()}) vs ${other1Pct}% elsewhere (n=${totals[1].toLocaleString()}); reporting bias is a possible explanation.`;
+
+    return { labels: groups.map((g) => g.label), totals, series, finding };
   }, [rows]);
 
   // Road type -> Crash type -> Fatality band Sankey (includes "Other crash types" so all rows are kept).
@@ -190,9 +223,10 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
   const n = dist.record_count;
 
   const v1 = (d.vehicle_1 ?? []).slice(0, 8);
-  const v2 = (d.vehicle_object_2_top12 ?? []).slice(0, 8);
+  const v2 = (d.vehicle_object_2_top12 ?? [])
+    .slice(0, 8)
+    .map((i) => ({ ...i, label: formatStrikingObject(i.label) }));
   const gender = d.gender ?? [];
-  const city = d.million_plus_city_flag ?? [];
 
   const a = assoc.associations;
   const assocRows = [
@@ -351,20 +385,31 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
           />
         </ChartCard>
 
-        <ChartCard title="Million-Plus Cities vs All Other Places" finding="Possible news-reporting difference: smaller-fatality crashes appear more often in metro editions." source={src} years={yrs} recordCount={n}>
+        <ChartCard
+          title="Million-Plus Cities vs All Other Places (by Fatality Band)"
+          finding={cityStacked.finding}
+          source={src}
+          years={yrs}
+          recordCount={n}
+        >
           <PlotlyChart
-            ariaLabel="Bar chart comparing million-plus cities with all other places"
-            height={220}
-            data={[
-              {
-                type: "bar",
-                x: city.map((i) => i.label),
-                y: city.map((i) => i.count),
-                marker: { color: [colors.highFatality, colors.crashes] },
-                hovertemplate: "%{x}: %{y:,} crashes<extra></extra>",
-              },
-            ]}
-            layout={{ yaxis: { title: { text: "Crashes" } } }}
+            ariaLabel="100% stacked bar chart of fatality bands for million-plus cities versus all other places"
+            height={230}
+            data={cityStacked.series.map((s) => ({
+              type: "bar",
+              name: formatFatalityBand(s.band),
+              x: cityStacked.labels,
+              y: s.pcts,
+              customdata: s.counts,
+              marker: { color: colors.fatalityBand[s.band] },
+              hovertemplate: "%{x}<br>" + formatFatalityBand(s.band) + ": %{y:.1f}% (%{customdata:,} crashes)<extra></extra>",
+            }))}
+            layout={{
+              barmode: "stack",
+              legend: { orientation: "h", y: 1.18 },
+              yaxis: { title: { text: "Share of crashes (%)" }, range: [0, 100], ticksuffix: "%" },
+              margin: { l: 54, r: 16, t: 32, b: 36 },
+            }}
           />
         </ChartCard>
 

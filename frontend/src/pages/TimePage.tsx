@@ -79,9 +79,9 @@ export function TimePage() {
       </div>
 
       {/* SECTION 1: Primary News Crashes */}
-      <section aria-labelledby="sec-news-time" className="space-y-3 border-s-4 ps-4" style={{ borderColor: colors.highFatality }}>
+      <section aria-labelledby="sec-news-time" className="space-y-3 border-s-4 ps-4" style={{ borderColor: colors.tertiary }}>
         <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: colors.highFatality }}>
+          <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: colors.tertiary }}>
             Dataset A &middot; News Reports (Fatal Only, Dec 2021–Dec 2023)
           </span>
           <h3 id="sec-news-time" className="text-lg font-bold">
@@ -121,11 +121,11 @@ export function TimePage() {
                 x: primaryLabels,
                 y: primary.monthly_series.map((r) => r.killed),
                 customdata: partialHover,
-                line: { color: colors.highFatality, width: 2 },
+                line: { color: colors.tertiary, width: 2 },
                 marker: {
                   size: primary.monthly_series.map((r) => (r.is_partial_month ? 9 : 5)),
                   symbol: primary.monthly_series.map((r) => (r.is_partial_month ? "diamond-open" : "circle")),
-                  line: { width: 1.5, color: colors.highFatality },
+                  line: { width: 1.5, color: colors.tertiary },
                 },
                 hovertemplate: "%{x}: %{y:,} killed%{customdata}<extra></extra>",
               },
@@ -212,7 +212,7 @@ export function TimePage() {
                   name: "Killed (isolated years)",
                   x: sparseNat.map((r) => r.year),
                   y: sparseNat.map((r) => r.killed),
-                  marker: { color: colors.highFatality, size: 9, symbol: "circle-open", line: { width: 2, color: colors.highFatality } },
+                  marker: { color: colors.tertiary, size: 9, symbol: "circle-open", line: { width: 2, color: colors.tertiary } },
                   hovertemplate: "%{x}: %{y:,} killed (isolated year)<extra></extra>",
                 },
                 {
@@ -221,7 +221,7 @@ export function TimePage() {
                   name: "Killed (1994–2017)",
                   x: annualNat.map((r) => r.year),
                   y: annualNat.map((r) => r.killed),
-                  line: { color: colors.highFatality, width: 2 },
+                  line: { color: colors.tertiary, width: 2 },
                   marker: { size: 4 },
                   hovertemplate: "%{x}: %{y:,} killed<extra></extra>",
                 },
@@ -281,14 +281,14 @@ export function TimePage() {
                   y: tod.band_totals.map((b) => b.accidents),
                   marker: {
                     color: tod.band_totals.map((b) =>
-                      b.is_day ? colors.highFatality : colors.crashes
+                      b.is_day ? colors.tertiary : colors.crashes
                     ),
                   },
                   hovertemplate: "%{x}: %{y:,} accidents<extra></extra>",
                 },
               ]}
               layout={{
-                xaxis: { title: { text: "3-hour band (orange = Day, blue = Night)" }, tickangle: -20 },
+                xaxis: { title: { text: "3-hour band (plum = Day, indigo = Night)" }, tickangle: -20 },
                 yaxis: { title: { text: "Accidents (2001–2014 sum)" } },
                 margin: { l: 56, r: 16, t: 10, b: 56 },
               }}

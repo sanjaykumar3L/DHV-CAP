@@ -256,8 +256,7 @@ def analyse_primary(processed_dir: Path) -> dict[str, Any]:
         "fatality_band",
         custom_interpretation=(
             "Compares million-plus cities with all other places across fatality bands (1, 2-3, 4+). "
-            "Describes association only, not causation, and is subject to possible media/reporting bias "
-            "(smaller-fatality crashes are more likely to be reported inside metro editions than in distant areas)."
+            "Describes association only, not causation; reporting bias is a possible explanation."
         ),
     )
 

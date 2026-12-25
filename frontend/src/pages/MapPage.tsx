@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 maplibregl.setWorkerUrl(workerUrl);
+
 import {
   fetchBoundaries,
   fetchChoropleth,
@@ -17,6 +18,11 @@ import {
   type PrimaryFilters,
 } from "../api/client";
 import { useResolvedTheme } from "../components/ThemeSelect";
+import {
+  formatFatalityBand,
+  formatRoadType,
+  getSemanticColors,
+} from "../utils/display";
 
 interface MapPageProps {
   filters: PrimaryFilters;
@@ -32,12 +38,50 @@ const CHOROPLETH_METRICS = [
   { id: "rate_per_10k_km", label: "Rate per 10,000 km roads (2016–2018)" },
 ];
 
+const INDIA_BOUNDS: [[number, number], [number, number]] = [
+  [67.5, 6.0],
+  [98.0, 37.6],
+];
+
+const DETAIL_LABELS: Record<string, string> = {
+  cluster_id: "Cluster #",
+  nearest_location: "Nearest area",
+  crashes: "Crashes",
+  total_killed: "Total killed",
+  total_injured: "Total injured",
+  centroid_lat: "Latitude",
+  centroid_lon: "Longitude",
+  states_in_cluster: "States",
+  proxy_locations_in_cluster: "Hospital/police locations",
+  state_name: "State / UT",
+  display_name: "State / UT",
+  note: "Note",
+};
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatDetailKey(key: string): string {
+  if (DETAIL_LABELS[key]) return DETAIL_LABELS[key];
+  return key
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 export function MapPage({ filters }: MapPageProps) {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const mapDivRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const theme = useResolvedTheme();
+  const colors = useMemo(() => getSemanticColors(theme), [theme]);
 
   const [mode, setMode] = useState<LayerMode>("points");
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [boundaries, setBoundaries] = useState<BoundariesResponse | null>(null);
   const [crashes, setCrashes] = useState<CrashesGeoJsonResponse | null>(null);
   const [hotspots, setHotspots] = useState<HotspotsResponse | null>(null);
@@ -52,6 +96,42 @@ export function MapPage({ filters }: MapPageProps) {
   const [selectedState, setSelectedState] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Track browser fullscreen state so map resizes cleanly.
+  useEffect(() => {
+    const onFsChange = () => {
+      const active = document.fullscreenElement === wrapperRef.current;
+      setIsFullscreen(active);
+      setTimeout(() => {
+        mapRef.current?.resize();
+        mapRef.current?.fitBounds(INDIA_BOUNDS, { padding: active ? 28 : 12, duration: 250 });
+      }, 120);
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    const target = wrapperRef.current;
+    if (!target) return;
+    try {
+      if (document.fullscreenElement === target) {
+        await document.exitFullscreen();
+      } else {
+        await target.requestFullscreen();
+      }
+    } catch {
+      // Fallback if fullscreen API is blocked in an embedded preview pane.
+      setIsFullscreen((prev) => {
+        const next = !prev;
+        setTimeout(() => {
+          mapRef.current?.resize();
+          mapRef.current?.fitBounds(INDIA_BOUNDS, { padding: next ? 28 : 12, duration: 250 });
+        }, 120);
+        return next;
+      });
+    }
+  };
 
   // Load static post-2020 official boundaries once.
   useEffect(() => {
@@ -88,12 +168,18 @@ export function MapPage({ filters }: MapPageProps) {
     };
   }, [filters]);
 
-  // Load DBSCAN city-level clusters.
+  // Load city-level clusters.
   useEffect(() => {
     if (mode !== "clusters") return;
     let cancelled = false;
     setLoading(true);
-    fetchHotspots(epsKm, minSamples, filters.exclude_proxy_locations, filters.exclude_duplicates, filters.include_2021)
+    fetchHotspots(
+      epsKm,
+      minSamples,
+      filters.exclude_proxy_locations,
+      filters.exclude_duplicates,
+      filters.include_2021
+    )
       .then((res) => {
         if (!cancelled) setHotspots(res);
       })
@@ -106,7 +192,14 @@ export function MapPage({ filters }: MapPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [mode, epsKm, minSamples, filters.exclude_proxy_locations, filters.exclude_duplicates, filters.include_2021]);
+  }, [
+    mode,
+    epsKm,
+    minSamples,
+    filters.exclude_proxy_locations,
+    filters.exclude_duplicates,
+    filters.include_2021,
+  ]);
 
   // Load official 2016-2019 choropleth (switch 2019->2018 automatically for per_10k_km).
   useEffect(() => {
@@ -133,7 +226,7 @@ export function MapPage({ filters }: MapPageProps) {
     };
   }, [mode, chMetric, chYear]);
 
-  // Render MapLibre GL map cleanly offline using local official Survey of India GeoJSON.
+  // Render MapLibre GL map offline using local official Survey of India GeoJSON.
   useEffect(() => {
     const el = mapDivRef.current;
     if (!el || !boundaries) return;
@@ -142,6 +235,7 @@ export function MapPage({ filters }: MapPageProps) {
     const bg = isDark ? "#0f172a" : "#eff6ff";
     const landFill = isDark ? "#1e293b" : "#f8fafc";
     const borderLine = isDark ? "#475569" : "#64748b";
+    const activeField = choropleth?.value_field ?? "";
 
     const sources: Record<string, maplibregl.SourceSpecification> = {};
     const layers: maplibregl.LayerSpecification[] = [
@@ -149,9 +243,8 @@ export function MapPage({ filters }: MapPageProps) {
     ];
 
     if (mode === "choropleth" && choropleth?.geojson) {
-      const field = choropleth.value_field;
       const numericVals = choropleth.rows
-        .map((r) => r[field])
+        .map((r) => r[activeField])
         .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
       const maxVal = numericVals.length ? Math.max(...numericVals) : 1;
 
@@ -163,18 +256,18 @@ export function MapPage({ filters }: MapPageProps) {
         paint: {
           "fill-color": [
             "case",
-            ["==", ["typeof", ["get", field]], "number"],
+            ["==", ["typeof", ["get", activeField]], "number"],
             [
               "interpolate",
               ["linear"],
-              ["get", field],
+              ["get", activeField],
               0, "#ffffcc",
               maxVal * 0.25, "#a1dab4",
               maxVal * 0.5, "#41b6c4",
               maxVal * 0.75, "#2c7fb8",
               maxVal, "#253494",
             ],
-            isDark ? "#334155" : "#cbd5e1", // Missing / not available (e.g. Telangana, combined DNH+DD rates)
+            isDark ? "#334155" : "#cbd5e1",
           ],
           "fill-opacity": 0.9,
         },
@@ -205,6 +298,7 @@ export function MapPage({ filters }: MapPageProps) {
           type: "geojson",
           data: crashes as unknown as GeoJSON.FeatureCollection,
         };
+        // Smaller, semi-transparent points so overlapping city crashes stay readable.
         layers.push({
           id: "crash-points",
           type: "circle",
@@ -213,20 +307,21 @@ export function MapPage({ filters }: MapPageProps) {
             "circle-radius": [
               "match",
               ["get", "fatality_band"],
-              "4+", 5.5,
-              "2-3", 4.2,
-              3.2,
+              "4+", 4.4,
+              "2-3", 3.3,
+              2.5,
             ],
             "circle-color": [
               "match",
               ["get", "fatality_band"],
-              "4+", "#d55e00",
-              "2-3", "#e69f00",
-              "#0072b2",
+              "4+", colors.highFatality,
+              "2-3", colors.mediumFatality,
+              colors.lowFatality,
             ],
-            "circle-opacity": 0.78,
-            "circle-stroke-width": 0.5,
+            "circle-opacity": 0.45,
+            "circle-stroke-width": 0.3,
             "circle-stroke-color": isDark ? "#0f172a" : "#ffffff",
+            "circle-stroke-opacity": 0.55,
           },
         });
       }
@@ -242,9 +337,9 @@ export function MapPage({ filters }: MapPageProps) {
           source: "crashes",
           paint: {
             "heatmap-weight": 1,
-            "heatmap-intensity": 1.1,
+            "heatmap-intensity": 1.15,
             "heatmap-radius": 18,
-            "heatmap-opacity": 0.82,
+            "heatmap-opacity": 0.84,
             "heatmap-color": [
               "interpolate",
               ["linear"],
@@ -278,11 +373,11 @@ export function MapPage({ filters }: MapPageProps) {
               "interpolate",
               ["linear"],
               ["get", "crashes"],
-              10, 7,
-              60, 14,
-              180, 26,
+              10, 6,
+              60, 13,
+              180, 24,
             ],
-            "circle-color": "#d55e00",
+            "circle-color": colors.highFatality,
             "circle-opacity": 0.72,
             "circle-stroke-width": 1.5,
             "circle-stroke-color": "#ffffff",
@@ -305,14 +400,91 @@ export function MapPage({ filters }: MapPageProps) {
     const map = new maplibregl.Map({
       container: el,
       style,
-      bounds: [
-        [67.5, 6.2],
-        [98.0, 37.5],
-      ],
-      fitBoundsOptions: { padding: 18 },
+      bounds: INDIA_BOUNDS,
+      fitBoundsOptions: { padding: 12 },
       attributionControl: false,
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+
+    const popup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 10,
+      maxWidth: "260px",
+    });
+
+    const tooltipBg = isDark ? "#0f172a" : "#ffffff";
+    const tooltipFg = isDark ? "#f1f5f9" : "#0f172a";
+    const wrapTip = (html: string) =>
+      `<div style="font-size:11px;line-height:1.35;color:${tooltipFg};background:${tooltipBg};padding:2px 3px;">${html}</div>`;
+
+    map.on("mousemove", "crash-points", (e: maplibregl.MapLayerMouseEvent) => {
+      const f = e.features?.[0];
+      if (!f?.properties) return;
+      map.getCanvas().style.cursor = "pointer";
+      const p = f.properties as unknown as CrashFeatureProperties;
+      popup
+        .setLngLat(e.lngLat)
+        .setHTML(
+          wrapTip(
+            `<strong>${escapeHtml(p.location)}</strong> (${escapeHtml(p.state)})<br>` +
+              `${escapeHtml(p.crash_date)} &middot; ${escapeHtml(formatRoadType(p.road_type))}<br>` +
+              `${escapeHtml(p.crash_type)} &middot; <strong>${escapeHtml(p.killed)} killed</strong>`
+          )
+        )
+        .addTo(map);
+    });
+    map.on("mouseleave", "crash-points", () => {
+      map.getCanvas().style.cursor = "";
+      popup.remove();
+    });
+
+    map.on("mousemove", "cluster-circles", (e: maplibregl.MapLayerMouseEvent) => {
+      const f = e.features?.[0];
+      if (!f?.properties) return;
+      map.getCanvas().style.cursor = "pointer";
+      const p = f.properties as Record<string, unknown>;
+      popup
+        .setLngLat(e.lngLat)
+        .setHTML(
+          wrapTip(
+            `<strong>Cluster #${escapeHtml(p.cluster_id)}</strong> (${escapeHtml(p.nearest_location ?? "")})<br>` +
+              `${escapeHtml(p.crashes)} crashes &middot; ${escapeHtml(p.total_killed)} killed`
+          )
+        )
+        .addTo(map);
+    });
+    map.on("mouseleave", "cluster-circles", () => {
+      map.getCanvas().style.cursor = "";
+      popup.remove();
+    });
+
+    map.on("mousemove", "choro-fill", (e: maplibregl.MapLayerMouseEvent) => {
+      const f = e.features?.[0];
+      if (!f?.properties) return;
+      map.getCanvas().style.cursor = "pointer";
+      const p = f.properties as Record<string, unknown>;
+      const stateName = p.display_name ?? p.state_name ?? p.State ?? "State";
+      const rawVal = p[activeField];
+      const metricLabel =
+        CHOROPLETH_METRICS.find((m) => m.id === chMetric)?.label ?? chMetric;
+      const valText =
+        typeof rawVal === "number" && Number.isFinite(rawVal)
+          ? rawVal.toLocaleString(undefined, { maximumFractionDigits: 2 })
+          : "Not available";
+      popup
+        .setLngLat(e.lngLat)
+        .setHTML(
+          wrapTip(
+            `<strong>${escapeHtml(stateName)}</strong><br>${escapeHtml(metricLabel)} (${chYear}): <strong>${escapeHtml(valText)}</strong>`
+          )
+        )
+        .addTo(map);
+    });
+    map.on("mouseleave", "choro-fill", () => {
+      map.getCanvas().style.cursor = "";
+      popup.remove();
+    });
 
     map.on("click", "crash-points", (e: maplibregl.MapLayerMouseEvent) => {
       const f = e.features?.[0];
@@ -336,20 +508,17 @@ export function MapPage({ filters }: MapPageProps) {
       }
     });
 
-    map.on("mouseenter", "crash-points", () => { map.getCanvas().style.cursor = "pointer"; });
-    map.on("mouseleave", "crash-points", () => { map.getCanvas().style.cursor = ""; });
-    map.on("mouseenter", "choro-fill", () => { map.getCanvas().style.cursor = "pointer"; });
-    map.on("mouseleave", "choro-fill", () => { map.getCanvas().style.cursor = ""; });
-    map.on("mouseenter", "cluster-circles", () => { map.getCanvas().style.cursor = "pointer"; });
-    map.on("mouseleave", "cluster-circles", () => { map.getCanvas().style.cursor = ""; });
-
+    const onResize = () => map.resize();
+    window.addEventListener("resize", onResize);
     mapRef.current = map;
 
     return () => {
+      window.removeEventListener("resize", onResize);
+      popup.remove();
       map.remove();
       mapRef.current = null;
     };
-  }, [boundaries, crashes, hotspots, choropleth, mode, theme]);
+  }, [boundaries, crashes, hotspots, choropleth, mode, theme, chMetric, chYear, colors]);
 
   const selectStyle = {
     backgroundColor: "var(--surface)",
@@ -358,16 +527,19 @@ export function MapPage({ filters }: MapPageProps) {
   };
 
   return (
-    <div className="space-y-4">
-      {/* Layer switcher & mode-specific controls */}
-      <section className="rounded-lg border p-4" style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)" }}>
-        <div className="flex flex-wrap gap-2">
+    <div className="space-y-2.5">
+      {/* Compact single-row layer switcher */}
+      <section
+        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+        style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)" }}
+      >
+        <div className="flex flex-wrap gap-1.5">
           {(
             [
-              ["points", "Reported Fatal Points"],
-              ["density", "Density Heatmap"],
+              ["points", "Points"],
+              ["density", "Density"],
               ["clusters", "City-level clusters of reported fatal crashes"],
-              ["choropleth", "Official Choropleth (2016–2019)"],
+              ["choropleth", "Official state rates (2016–2019)"],
             ] as Array<[LayerMode, string]>
           ).map(([id, label]) => (
             <button
@@ -378,7 +550,7 @@ export function MapPage({ filters }: MapPageProps) {
                 setSelectedCrash(null);
                 setSelectedState(null);
               }}
-              className="rounded border px-3 py-1.5 text-xs font-medium"
+              className="rounded border px-2.5 py-1 text-xs font-medium"
               style={{
                 borderColor: mode === id ? "var(--accent)" : "var(--border-color)",
                 backgroundColor: mode === id ? "var(--surface)" : "transparent",
@@ -391,133 +563,309 @@ export function MapPage({ filters }: MapPageProps) {
         </div>
 
         {mode === "clusters" && (
-          <div className="mt-3 flex flex-wrap items-center gap-4 text-xs">
-            <label className="flex items-center gap-2">
-              <span>Radius (km):</span>
-              <select value={epsKm} onChange={(e) => setEpsKm(Number(e.target.value))} className="rounded border px-2 py-1" style={selectStyle}>
-                {[5, 10, 15, 25, 50].map((v) => <option key={v} value={v}>{v} km</option>)}
-              </select>
-            </label>
-            <label className="flex items-center gap-2">
-              <span>Min crashes:</span>
-              <select value={minSamples} onChange={(e) => setMinSamples(Number(e.target.value))} className="rounded border px-2 py-1" style={selectStyle}>
-                {[5, 10, 15, 20].map((v) => <option key={v} value={v}>{v}</option>)}
-              </select>
-            </label>
-            {hotspots && (
-              <span style={{ color: "var(--text-muted)" }}>
-                <strong>{hotspots.cluster_count}</strong> clusters &middot; {hotspots.clustered_crashes.toLocaleString()} clustered &middot; {hotspots.excluded_mismatch_count} mismatches &gt; 25 km excluded (2 J&amp;K→Ladakh kept).
-              </span>
-            )}
-          </div>
-        )}
-
-        {mode === "choropleth" && (
-          <div className="mt-3 flex flex-wrap items-center gap-4 text-xs">
-            <label className="flex items-center gap-2">
-              <span>Metric:</span>
-              <select value={chMetric} onChange={(e) => setChMetric(e.target.value)} className="rounded border px-2 py-1" style={selectStyle}>
-                {CHOROPLETH_METRICS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-              </select>
-            </label>
-            <label className="flex items-center gap-2">
-              <span>Year:</span>
-              <select value={chYear} onChange={(e) => setChYear(Number(e.target.value))} className="rounded border px-2 py-1" style={selectStyle}>
-                {[2016, 2017, 2018, 2019].map((yr) => (
-                  <option key={yr} value={yr} disabled={chMetric === "rate_per_10k_km" && yr === 2019}>
-                    {yr}{chMetric === "rate_per_10k_km" && yr === 2018 ? "(P)" : ""}
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <label className="flex items-center gap-1.5">
+              <span>Radius:</span>
+              <select
+                value={epsKm}
+                onChange={(e) => setEpsKm(Number(e.target.value))}
+                className="h-7 rounded border px-1.5 text-xs"
+                style={selectStyle}
+              >
+                {[5, 10, 15, 25, 50].map((v) => (
+                  <option key={v} value={v}>
+                    {v} km
                   </option>
                 ))}
               </select>
             </label>
-            <span style={{ color: "var(--text-muted)" }}>
-              Separate dataset (RA2019_A2.csv, 2016–2019). Gray = rate not available (Telangana pop rate; combined DNH+DD rates).
-            </span>
+            <label className="flex items-center gap-1.5">
+              <span>Min crashes:</span>
+              <select
+                value={minSamples}
+                onChange={(e) => setMinSamples(Number(e.target.value))}
+                className="h-7 rounded border px-1.5 text-xs"
+                style={selectStyle}
+              >
+                {[5, 10, 15, 20].map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+
+        {mode === "choropleth" && (
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <label className="flex items-center gap-1.5">
+              <span>Metric:</span>
+              <select
+                value={chMetric}
+                onChange={(e) => setChMetric(e.target.value)}
+                className="h-7 rounded border px-1.5 text-xs"
+                style={selectStyle}
+              >
+                {CHOROPLETH_METRICS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span>Year:</span>
+              <select
+                value={chYear}
+                onChange={(e) => setChYear(Number(e.target.value))}
+                className="h-7 rounded border px-1.5 text-xs"
+                style={selectStyle}
+              >
+                {[2016, 2017, 2018, 2019].map((yr) => (
+                  <option
+                    key={yr}
+                    value={yr}
+                    disabled={chMetric === "rate_per_10k_km" && yr === 2019}
+                  >
+                    {yr}
+                    {chMetric === "rate_per_10k_km" && yr === 2018 ? "(P)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         )}
       </section>
 
       {error && (
-        <section role="alert" className="rounded-lg border p-4 text-sm" style={{ borderColor: "var(--status-warn)", backgroundColor: "var(--surface-card)" }}>
+        <section
+          role="alert"
+          className="rounded-lg border p-3 text-xs"
+          style={{ borderColor: "var(--status-warn)", backgroundColor: "var(--surface-card)" }}
+        >
           {error}
         </section>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* Map Canvas */}
-        <section className="relative overflow-hidden rounded-lg border lg:col-span-2" style={{ borderColor: "var(--border-color)", backgroundColor: "var(--surface-card)" }}>
-          <div ref={mapDivRef} style={{ width: "100%", height: "500px" }} aria-label="Interactive road safety map of India" />
-          {loading && (
-            <div className="pointer-events-none absolute top-3 left-3 rounded border px-2.5 py-1 text-xs" style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)" }}>
-              Updating layer…
-            </div>
-          )}
-        </section>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
+        {/* Full-height Map Canvas fitting all of India */}
+        <section
+          ref={wrapperRef}
+          className={
+            isFullscreen
+              ? "fixed inset-0 z-50 overflow-hidden"
+              : "relative overflow-hidden rounded-lg border lg:col-span-3"
+          }
+          style={{ borderColor: "var(--border-color)", backgroundColor: "var(--surface-card)" }}
+        >
+          <div
+            ref={mapDivRef}
+            className={isFullscreen ? "h-dvh w-full" : "h-[calc(100dvh-165px)] min-h-[470px] w-full"}
+            aria-label="Interactive road safety map of India"
+          />
 
-        {/* Legend & Detail Panel */}
-        <aside className="space-y-4 rounded-lg border p-4 text-xs" style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)" }}>
-          <div>
-            <h3 className="text-sm font-semibold">Legend</h3>
-            {mode === "points" && (
-              <ul className="mt-2 space-y-1.5">
-                <li className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full" style={{ backgroundColor: "#0072b2" }} /> 1 killed (fatality band)</li>
-                <li className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full" style={{ backgroundColor: "#e69f00" }} /> 2–3 killed</li>
-                <li className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-full" style={{ backgroundColor: "#d55e00" }} /> 4+ killed</li>
-              </ul>
-            )}
-            {mode === "density" && (
-              <p className="mt-1" style={{ color: "var(--text-muted)" }}>Low (teal) → Medium (amber) → High (dark red) density of reported fatal crashes. Reflects media reporting &amp; city coverage.</p>
-            )}
-            {mode === "clusters" && (
-              <p className="mt-1" style={{ color: "var(--text-muted)" }}>Circle size reflects crash count inside each <strong>city-level cluster of reported fatal crashes</strong> (DBSCAN in metric CRS EPSG:7755).</p>
-            )}
-            {mode === "choropleth" && (
-              <div className="mt-2 space-y-1">
-                <div className="h-3 w-full rounded" style={{ background: "linear-gradient(90deg, #ffffcc, #a1dab4, #41b6c4, #2c7fb8, #253494)" }} />
-                <div className="flex justify-between text-[11px]" style={{ color: "var(--text-muted)" }}>
-                  <span>Low</span>
-                  <span>High</span>
-                </div>
-                <p className="pt-1" style={{ color: "var(--text-muted)" }}>Gray = not available. Old Jammu &amp; Kashmir incl. Ladakh combined; DNH+DD combined using counts only.</p>
+          <div className="absolute top-2.5 left-2.5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="rounded border px-2.5 py-1 text-xs font-medium shadow-sm hover:opacity-90"
+              style={{
+                backgroundColor: "var(--surface-card)",
+                borderColor: "var(--border-color)",
+                color: "var(--text-primary)",
+              }}
+            >
+              {isFullscreen ? "Exit full screen" : "Full screen"}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                mapRef.current?.fitBounds(INDIA_BOUNDS, { padding: 12, duration: 250 })
+              }
+              className="rounded border px-2.5 py-1 text-xs font-medium shadow-sm hover:opacity-90"
+              style={{
+                backgroundColor: "var(--surface-card)",
+                borderColor: "var(--border-color)",
+                color: "var(--text-primary)",
+              }}
+            >
+              Reset view
+            </button>
+            {loading && (
+              <div
+                className="rounded border px-2.5 py-1 text-xs shadow-sm"
+                style={{
+                  backgroundColor: "var(--surface-card)",
+                  borderColor: "var(--border-color)",
+                }}
+              >
+                Updating…
               </div>
             )}
           </div>
+        </section>
 
-          <div className="border-t pt-3" style={{ borderColor: "var(--border-color)" }}>
-            <h3 className="text-sm font-semibold">Selection Details</h3>
-            {selectedCrash ? (
-              <dl className="mt-2 space-y-1">
-                <div><dt className="inline font-semibold">Location: </dt><dd className="inline">{selectedCrash.location}</dd></div>
-                <div><dt className="inline font-semibold">Date: </dt><dd className="inline">{selectedCrash.crash_date} ({selectedCrash.crash_weekday})</dd></div>
-                <div><dt className="inline font-semibold">Reported state: </dt><dd className="inline">{selectedCrash.state}</dd></div>
-                <div><dt className="inline font-semibold">Spatial polygon: </dt><dd className="inline">{selectedCrash.spatial_state} {!selectedCrash.spatial_state_match ? "(mismatch flagged)" : ""}</dd></div>
-                <div><dt className="inline font-semibold">Road / Crash: </dt><dd className="inline">{selectedCrash.road_type} · {selectedCrash.crash_type}</dd></div>
-                <div><dt className="inline font-semibold">Vehicles: </dt><dd className="inline">{selectedCrash.vehicle_1} / {selectedCrash.vehicle_object_2}</dd></div>
-                <div><dt className="inline font-semibold">Killed / Injured: </dt><dd className="inline">{selectedCrash.killed} / {selectedCrash.injured}</dd></div>
-                {selectedCrash.is_proxy_location && (
-                  <p className="pt-1 font-medium" style={{ color: "var(--status-warn)" }}>
-                    Flagged proxy location ({selectedCrash.proxy_location_keyword})
+        {/* Legend & Selection Details */}
+        <aside
+          className="flex flex-col justify-between gap-3 rounded-lg border p-3.5 text-xs"
+          style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)" }}
+        >
+          <div className="space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold">Legend</h3>
+              {mode === "points" && (
+                <ul className="mt-2 space-y-1.5">
+                  <li className="flex items-center gap-2">
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: colors.lowFatality }}
+                    />
+                    {formatFatalityBand("1")}
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span
+                      className="inline-block h-3 w-3 rounded-full"
+                      style={{ backgroundColor: colors.mediumFatality }}
+                    />
+                    {formatFatalityBand("2-3")}
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span
+                      className="inline-block h-3.5 w-3.5 rounded-full"
+                      style={{ backgroundColor: colors.highFatality }}
+                    />
+                    {formatFatalityBand("4+")}
+                  </li>
+                  <li className="pt-1 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    Semi-transparent dots reduce overlap. Hover or click any dot for details.
+                  </li>
+                </ul>
+              )}
+              {mode === "density" && (
+                <p className="mt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
+                  Teal (lower) → Amber → Dark red (higher) concentration of reported fatal crashes. Shaped by news coverage and city density.
+                </p>
+              )}
+              {mode === "clusters" && (
+                <p className="mt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
+                  Circle size shows crashes grouped within {epsKm} km ({hotspots?.cluster_count ?? 0} city-level clusters;{" "}
+                  {hotspots?.excluded_mismatch_count ?? 0} large border mismatches left out).
+                </p>
+              )}
+              {mode === "choropleth" && (
+                <div className="mt-2 space-y-1">
+                  <div
+                    className="h-3 w-full rounded"
+                    style={{
+                      background:
+                        "linear-gradient(90deg, #ffffcc, #a1dab4, #41b6c4, #2c7fb8, #253494)",
+                    }}
+                  />
+                  <div className="flex justify-between text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    <span>Low</span>
+                    <span>High</span>
+                  </div>
+                  <p className="pt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
+                    Gray = rate not available. Old Jammu &amp; Kashmir (incl. Ladakh) shown combined; DNH+DD combined using counts only.
                   </p>
-                )}
-              </dl>
-            ) : selectedState ? (
-              <dl className="mt-2 space-y-1">
-                {Object.entries(selectedState).slice(0, 8).map(([k, v]) => (
-                  <div key={k}><dt className="inline font-semibold">{k}: </dt><dd className="inline">{v === null || v === "" ? "not available" : String(v)}</dd></div>
-                ))}
-              </dl>
-            ) : (
-              <p className="mt-1" style={{ color: "var(--text-muted)" }}>Click a crash point, cluster circle, or choropleth state to inspect details.</p>
-            )}
+                </div>
+              )}
+            </div>
+
+            <div className="border-t pt-3" style={{ borderColor: "var(--border-color)" }}>
+              <h3 className="text-sm font-semibold">Selection Details</h3>
+              {selectedCrash ? (
+                <dl className="mt-2 space-y-1">
+                  <div>
+                    <dt className="inline font-semibold">Location: </dt>
+                    <dd className="inline">{selectedCrash.location}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline font-semibold">Date: </dt>
+                    <dd className="inline">
+                      {selectedCrash.crash_date} ({selectedCrash.crash_weekday})
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="inline font-semibold">Reported state: </dt>
+                    <dd className="inline">{selectedCrash.state}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline font-semibold">Map boundary state: </dt>
+                    <dd className="inline">
+                      {selectedCrash.spatial_state}
+                      {!selectedCrash.spatial_state_match ? " (differs from report)" : ""}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="inline font-semibold">Road: </dt>
+                    <dd className="inline">{formatRoadType(selectedCrash.road_type)}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline font-semibold">Crash type: </dt>
+                    <dd className="inline">{selectedCrash.crash_type}</dd>
+                  </div>
+                  <div>
+                    <dt className="inline font-semibold">Vehicles: </dt>
+                    <dd className="inline">
+                      {selectedCrash.vehicle_1} / {selectedCrash.vehicle_object_2}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="inline font-semibold">Killed / Injured: </dt>
+                    <dd className="inline">
+                      {selectedCrash.killed} / {selectedCrash.injured}
+                    </dd>
+                  </div>
+                  {selectedCrash.is_proxy_location && (
+                    <p className="pt-1 font-medium" style={{ color: "var(--status-warn)" }}>
+                      Reported at a hospital or police station ({selectedCrash.proxy_location_keyword})
+                    </p>
+                  )}
+                </dl>
+              ) : selectedState ? (
+                <dl className="mt-2 space-y-1">
+                  {Object.entries(selectedState)
+                    .slice(0, 8)
+                    .map(([k, v]) => (
+                      <div key={k}>
+                        <dt className="inline font-semibold">{formatDetailKey(k)}: </dt>
+                        <dd className="inline">
+                          {v === null || v === "" ? "Not available" : String(v)}
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+              ) : (
+                <p className="mt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
+                  Hover over any point, cluster, or state for a quick summary, or click to pin its details here.
+                </p>
+              )}
+            </div>
           </div>
 
-          <div className="border-t pt-3 text-[11px] leading-snug" style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}>
+          <div
+            className="border-t pt-2.5 text-[11px] leading-snug"
+            style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}
+          >
             {mode === "choropleth" ? (
-              <>Source: {choropleth?.source ?? "RA2019_A2.csv"} &middot; Years: 2016–2019 &middot; n = {choropleth?.record_count ?? 35} units.</>
+              <>
+                Source: {choropleth?.source ?? "RA2019_A2.csv"} &middot; 2016–2019 &middot;{" "}
+                {choropleth?.record_count ?? 35} areas.
+              </>
             ) : mode === "clusters" ? (
-              <>Source: {hotspots?.source ?? "News Crashes.xlsx"} &middot; Years: {hotspots?.years ?? "2021-12-30 to 2023-12-30"} &middot; n = {hotspots?.record_count?.toLocaleString() ?? "2,892"} clustered input.</>
+              <>
+                Source: {hotspots?.source ?? "News Crashes.xlsx"} &middot;{" "}
+                {hotspots?.years ?? "2021-12-30 to 2023-12-30"} &middot; n ={" "}
+                {hotspots?.record_count?.toLocaleString() ?? "2,892"}.
+              </>
             ) : (
-              <>Source: {crashes?.source ?? "News Crashes.xlsx"} &middot; Years: {crashes?.years ?? "2021-12-30 to 2023-12-30"} &middot; n = {crashes?.record_count?.toLocaleString() ?? "2,898"}. Boundary: official Survey of India outline (separate Ladakh).</>
+              <>
+                Source: {crashes?.source ?? "News Crashes.xlsx"} &middot;{" "}
+                {crashes?.years ?? "2021-12-30 to 2023-12-30"} &middot; n ={" "}
+                {crashes?.record_count?.toLocaleString() ?? "2,898"}.
+              </>
             )}
           </div>
         </aside>

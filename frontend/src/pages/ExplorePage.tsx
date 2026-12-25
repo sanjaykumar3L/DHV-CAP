@@ -3,6 +3,7 @@ import { fetchCrashes, type CrashFeatureProperties, type PrimaryFilters } from "
 import { PlotlyChart } from "../charts/PlotlyChart";
 import { ChartCard } from "../components/ChartCard";
 import { useResolvedTheme } from "../components/ThemeSelect";
+import { formatRoadType, getSemanticColors } from "../utils/display";
 
 interface ExplorePageProps {
   filters: PrimaryFilters;
@@ -16,11 +17,11 @@ interface VariableSpec {
 }
 
 const VARIABLES: VariableSpec[] = [
-  { id: "road_type", label: "Road type (NH / SH / OR)", type: "categorical" },
-  { id: "fatality_band", label: "Fatality band (1, 2-3, 4+)", type: "categorical" },
+  { id: "road_type", label: "Road type", type: "categorical" },
+  { id: "fatality_band", label: "Fatality band (1, 2–3, 4+)", type: "categorical" },
   { id: "crash_type", label: "Crash type", type: "categorical" },
   { id: "vehicle_1", label: "Vehicle 1", type: "categorical" },
-  { id: "crash_weekday", label: "Weekday (derived)", type: "categorical" },
+  { id: "crash_weekday", label: "Weekday (from crash date)", type: "categorical" },
   { id: "state", label: "State (reported)", type: "categorical" },
   { id: "killed", label: "Killed (count)", type: "numeric" },
   { id: "injured", label: "Injured (count)", type: "numeric" },
@@ -34,7 +35,7 @@ function getSuitableCharts(x: VariableSpec, y: VariableSpec | null): Array<{ id:
       ? [{ id: "bar", label: "Bar chart", why: "Best for comparing discrete category counts using aligned position." }]
       : [
           { id: "histogram", label: "Histogram", why: "Shows distribution shape and skew of a single numeric variable." },
-          { id: "box", label: "Box plot", why: "Highlights median, IQR, and extreme outliers compactly." },
+          { id: "box", label: "Box plot", why: "Highlights median, spread, and extreme outliers compactly." },
         ];
   }
   if (x.type === "categorical" && y.type === "categorical") {
@@ -48,8 +49,14 @@ function getSuitableCharts(x: VariableSpec, y: VariableSpec | null): Array<{ id:
   }
   return [
     { id: "box", label: "Box plot by category", why: "Compares numeric distribution, medians, and spread across groups." },
-    { id: "bar", label: "Mean / median bar", why: "Quickly compares typical numeric values per group (note: hides spread)." },
+    { id: "bar", label: "Median bar chart", why: "Quickly compares typical numeric values per group (note: hides spread)." },
   ];
+}
+
+function displayValue(field: keyof CrashFeatureProperties, raw: unknown): string {
+  if (raw === null || raw === undefined || raw === "") return "(missing)";
+  const str = String(raw);
+  return field === "road_type" ? formatRoadType(str) : str;
 }
 
 export function ExplorePage({ filters }: ExplorePageProps) {
@@ -60,11 +67,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
   const [yId, setYId] = useState<string>("fatality_band");
   const [chartType, setChartType] = useState<ChartType>("grouped_bar");
   const theme = useResolvedTheme();
-
-  const palette =
-    theme === "dark"
-      ? ["#56b4e9", "#e69f00", "#22c5a6", "#cc79a7", "#f0e442", "#0072b2"]
-      : ["#0072b2", "#d55e00", "#009e73", "#cc79a7", "#e69f00", "#56b4e9"];
+  const palette = getSemanticColors(theme).palette;
 
   useEffect(() => {
     let cancelled = false;
@@ -107,7 +110,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
     const topCats = (field: keyof CrashFeatureProperties, limit = 8) => {
       const m = new Map<string, number>();
       for (const r of rows) {
-        const k = String(r[field] ?? "(missing)");
+        const k = displayValue(field, r[field]);
         m.set(k, (m.get(k) ?? 0) + 1);
       }
       return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map((e) => e[0]);
@@ -132,7 +135,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
         };
       }
       const cats = topCats(xSpec.id, 10);
-      const counts = cats.map((c) => rows.filter((r) => String(r[xSpec.id]) === c).length);
+      const counts = cats.map((c) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === c).length);
       return {
         traces: [{ type: "bar", x: cats, y: counts, marker: { color: palette[0] } } as Plotly.Data],
         layout: { xaxis: { type: "category", title: { text: xSpec.label } }, yaxis: { title: { text: "Crashes" } } },
@@ -145,7 +148,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
       const ys = topCats(ySpec.id, 6);
       if (chartType === "heatmap") {
         const z = ys.map((yv) =>
-          xs.map((xv) => rows.filter((r) => String(r[xSpec.id]) === xv && String(r[ySpec.id]) === yv).length)
+          xs.map((xv) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === xv && displayValue(ySpec.id, r[ySpec.id]) === yv).length)
         );
         return {
           traces: [{ type: "heatmap", x: xs, y: ys, z, colorscale: "Viridis" } as Plotly.Data],
@@ -157,7 +160,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
         type: "bar",
         name: yv,
         x: xs,
-        y: xs.map((xv) => rows.filter((r) => String(r[xSpec.id]) === xv && String(r[ySpec.id]) === yv).length),
+        y: xs.map((xv) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === xv && displayValue(ySpec.id, r[ySpec.id]) === yv).length),
         marker: { color: palette[idx % palette.length] },
       }));
       return {
@@ -194,7 +197,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
     const cats = topCats(catSpec.id, 8);
     if (chartType === "bar") {
       const medians = cats.map((c) => {
-        const vals = rows.filter((r) => String(r[catSpec.id]) === c).map((r) => Number(r[numSpec.id])).sort((a, b) => a - b);
+        const vals = rows.filter((r) => displayValue(catSpec.id, r[catSpec.id]) === c).map((r) => Number(r[numSpec.id])).sort((a, b) => a - b);
         const mid = Math.floor(vals.length / 2);
         return vals.length % 2 === 0 ? (vals[mid - 1] + vals[mid]) / 2 : vals[mid];
       });
@@ -207,7 +210,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
     const traces: Plotly.Data[] = cats.map((c, idx) => ({
       type: "box",
       name: c,
-      y: rows.filter((r) => String(r[catSpec.id]) === c).map((r) => Number(r[numSpec.id])),
+      y: rows.filter((r) => displayValue(catSpec.id, r[catSpec.id]) === c).map((r) => Number(r[numSpec.id])),
       marker: { color: palette[idx % palette.length] },
     }));
     return {

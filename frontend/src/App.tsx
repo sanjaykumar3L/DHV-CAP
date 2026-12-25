@@ -9,6 +9,7 @@ import {
   type MetaResponse,
   type PrimaryFilters,
 } from "./api/client";
+import { AboutDataPanel } from "./components/AboutDataPanel";
 import { FilterBar } from "./components/FilterBar";
 import { ThemeSelect } from "./components/ThemeSelect";
 import { ConditionsPage } from "./pages/ConditionsPage";
@@ -57,6 +58,15 @@ export function App() {
   );
   const [meta, setMeta] = useState<MetaResponse | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [summaryBadge, setSummaryBadge] = useState<{
+    source?: string;
+    years?: string;
+    recordCount?: number;
+    flagged2021?: number;
+    possibleDuplicates?: number;
+    hospitalPoliceLocations?: number;
+    stateMismatches?: number;
+  }>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -106,16 +116,16 @@ export function App() {
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
       <aside
-        className="flex w-full shrink-0 flex-col border-b p-4 md:w-64 md:border-e md:border-b-0"
+        className="flex w-full shrink-0 flex-col border-b p-3 md:w-52 md:border-e md:border-b-0"
         style={{
           backgroundColor: "var(--surface-card)",
           borderColor: "var(--border-color)",
         }}
       >
-        <div className="mb-4">
-          <h1 className="text-base font-bold leading-snug">Road Safety Analytics</h1>
-          <p className="mt-0.5 text-xs" style={{ color: "var(--text-muted)" }}>
-            India &middot; Historical data only
+        <div className="mb-3">
+          <h1 className="text-sm font-bold leading-snug">Road Safety Analytics</h1>
+          <p className="mt-0.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+            India &middot; Historical data
           </p>
         </div>
 
@@ -129,7 +139,7 @@ export function App() {
                     type="button"
                     onClick={() => handlePageChange(item.id)}
                     aria-current={isCurrent ? "page" : undefined}
-                    className="w-full rounded px-3 py-2 text-start text-sm transition-colors hover:opacity-85"
+                    className="w-full rounded px-2.5 py-1.5 text-start text-xs transition-colors hover:opacity-85 sm:text-sm"
                     style={{
                       backgroundColor: isCurrent ? "var(--surface)" : "transparent",
                       color: "var(--text-primary)",
@@ -143,25 +153,31 @@ export function App() {
           </ul>
         </nav>
 
-        <div className="mt-4 space-y-3 border-t pt-4" style={{ borderColor: "var(--border-color)" }}>
+        <div className="mt-3 space-y-2 border-t pt-3" style={{ borderColor: "var(--border-color)" }}>
           <ThemeSelect />
           <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-            API:{" "}
+            Service:{" "}
             <strong style={{ color: health ? "var(--status-ok)" : "var(--status-warn)" }}>
-              {health ? "Connected" : "Offline"}
+              {health ? "Ready" : "Offline"}
             </strong>
           </p>
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 p-4 sm:p-6 md:p-8">
-        <header className="mb-5">
-          <p className="text-xs font-medium uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-            DHV Capstone &middot; Interactive Road Safety Analytics
-          </p>
-          <h2 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">
+      <main className="min-w-0 flex-1 px-3 py-3 sm:px-4 md:px-5 md:py-3">
+        <header className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold tracking-tight sm:text-xl">
             {activeItem.label}
           </h2>
+          <AboutDataPanel
+            source={summaryBadge.source}
+            years={summaryBadge.years}
+            recordCount={summaryBadge.recordCount}
+            flagged2021={summaryBadge.flagged2021}
+            possibleDuplicates={summaryBadge.possibleDuplicates}
+            hospitalPoliceLocations={summaryBadge.hospitalPoliceLocations}
+            stateMismatches={summaryBadge.stateMismatches}
+          />
         </header>
 
         {activeItem.usesPrimaryFilters && (
@@ -178,6 +194,7 @@ export function App() {
             filters={filters}
             onUpdateFilters={handleFiltersChange}
             onResetFilters={handleResetFilters}
+            onSummaryMeta={setSummaryBadge}
           />
         )}
         {activeId === "time" && <TimePage />}

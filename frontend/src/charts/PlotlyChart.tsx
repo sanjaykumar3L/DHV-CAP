@@ -38,7 +38,12 @@ export function PlotlyChart({
         size: 12,
         color: textColor,
       },
-      margin: { l: 48, r: 16, t: 16, b: 44 },
+      margin: { l: 44, r: 14, t: 10, b: 36 },
+      hoverlabel: {
+        bgcolor: isDark ? "#0f172a" : "#ffffff",
+        bordercolor: isDark ? "#475569" : "#cbd5e1",
+        font: { color: textColor, size: 12 },
+      },
       ...layout,
       xaxis: {
         gridcolor: gridColor,
@@ -62,7 +67,7 @@ export function PlotlyChart({
     Plotly.react(el, data, mergedLayout, config);
 
     const plotEl = el as HTMLDivElement & {
-      on?: (event: string, cb: (ev: { points?: Array<{ x?: unknown; y?: unknown }> }) => void) => void;
+      on?: (event: string, cb: (ev: { points?: Array<{ x?: unknown; y?: unknown; label?: unknown }> }) => void) => void;
       removeAllListeners?: (event: string) => void;
     };
     if (onBarClick && typeof plotEl.on === "function") {
@@ -70,8 +75,13 @@ export function PlotlyChart({
       plotEl.on("plotly_click", (ev) => {
         const pt = ev.points?.[0];
         if (!pt) return;
-        const orientation = (data[0] as { orientation?: string } | undefined)?.orientation;
-        const raw = orientation === "h" ? pt.y : pt.x;
+        const firstTrace = data[0] as { type?: string; orientation?: string } | undefined;
+        const raw =
+          firstTrace?.type === "treemap"
+            ? pt.label
+            : firstTrace?.orientation === "h"
+            ? pt.y
+            : pt.x;
         if (raw !== undefined && raw !== null) {
           onBarClick(String(raw));
         }

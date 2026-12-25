@@ -128,9 +128,9 @@ export function DataMethodsPage() {
         </section>
 
         <section className="rounded-lg border p-4" style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)" }}>
-          <h3 className="text-sm font-semibold">Flagged Proxy Locations ({proxy.count} rows — Kept, Not Deleted)</h3>
+          <h3 className="text-sm font-semibold">Hospital &amp; Police Station Locations ({proxy.count} rows — Kept, Not Deleted)</h3>
           <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>
-            Rows mentioning hospital ({proxy.keyword_counts.hospital ?? 0}), medical college ({proxy.keyword_counts["medical college"] ?? 0}), AIIMS ({proxy.keyword_counts.aiims ?? 0}), or police station ({proxy.keyword_counts["police station"] ?? 0}).
+            Rows mentioning hospital ({proxy.keyword_counts.hospital ?? 0}), medical college ({proxy.keyword_counts["medical college"] ?? 0}), AIIMS ({proxy.keyword_counts.aiims ?? 0}), or police station ({proxy.keyword_counts["police station"] ?? 0}). These coordinates may point to where a report was filed rather than the exact crash site.
           </p>
           <div className="mt-2 max-h-64 overflow-auto">
             <table className="w-full border-collapse text-xs">

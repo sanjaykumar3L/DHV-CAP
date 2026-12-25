@@ -1,0 +1,3 @@
+*.bat text eol=crlf
+data/raw/News[[:space:]]Crashes.xlsx binary
+data/raw/Data[[:space:]]Dictionary.xlsx binary

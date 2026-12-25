@@ -12,9 +12,11 @@ frontend/.vite/
 *.tsbuildinfo
 npm-debug.log*
 
-# Data files (student copies raw data locally; processed outputs are generated)
+# Data files (only CC BY 4.0 verified source files are committed; everything else stays ignored)
 data/raw/*
 !data/raw/.gitkeep
+!data/raw/News Crashes.xlsx
+!data/raw/Data Dictionary.xlsx
 data/processed/*
 !data/processed/.gitkeep
 

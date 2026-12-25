@@ -6,7 +6,7 @@
 ## Project Summary
 An interactive, local-first road safety analytics platform combining official Indian road-accident statistics, multi-year historical trends, Survey of India official-outline state/UT boundaries, DBSCAN city-level clustering, and a counterbalanced Perception-Aware Evaluation Lab.
 
-> **Note:** Raw datasets and generated `data/processed/` outputs are excluded from git via `.gitignore`. Place the 6 required Section 7 files in `data/raw/` and run the pipeline scripts below to reproduce every dataset, report, and API artifact.
+> **Note:** Only the two CC BY 4.0 files (`News Crashes.xlsx` and `Data Dictionary.xlsx`) are committed in `data/raw/`. The remaining 4 supporting files stay ignored until their source-page licences are verified — copy them into `data/raw/` by hand before running the pipeline (see [`DATA_SOURCES.md`](DATA_SOURCES.md)). All `data/processed/` outputs (including `evaluations.csv`) are generated locally and stay ignored.
 
 ## Current Status (Phases 0–9 Complete)
 - **Phase 0 (Setup):** FastAPI backend health check and React + TypeScript + Vite + Tailwind CSS shell (`vitest` pinned to `5.1.2`, `0` `npm audit` vulnerabilities).
@@ -21,21 +21,42 @@ An interactive, local-first road safety analytics platform combining official In
 - **Phase 9 (Final Polish & Verification):** Vite vendor chunk splitting (`plotly`, `maplibre`), automated Playwright E2E test suite (`tests/e2e_playwright.py`), CO1–CO5 evidence table, and fresh-clone reproduction check.
 
 ## Required Raw Datasets (`data/raw/`)
-Place these 6 exact files inside `data/raw/` before running the pipeline:
-1. `News Crashes.xlsx` (primary crash-level dataset, Times of India, 2021-12-30 to 2023-12-30, fatal only)
-2. `Data Dictionary.xlsx`
-3. `RA2019_A2.csv` (official 2016–2019 state accident counts and rates)
-4. `Road_Accidents_India.xls` (official national series: 1970, 1980, 1990, 1994–2017)
-5. `only_road_accidents_data3.csv` (official 2001–2014 time-of-day data)
-6. `only_road_accidents_data_month2.csv` (official 2001–2014 monthly data)
 
-Do **not** place or use `indian_roads_dataset.csv` (skipped) or `accident_prediction_india.csv` (excluded).
+### Already Included in This Repository (Verified CC BY 4.0)
+1. `News Crashes.xlsx` (primary fatal crash dataset, Times of India, 2021-12-30 to 2023-12-30; Mendeley Data V7)
+2. `Data Dictionary.xlsx` (variable descriptions for `News Crashes.xlsx`; Mendeley Data V7)
+
+### Must Be Added by Hand to `data/raw/`
+These 4 supporting files are **not** committed because their exact source-page licences are missing or could not be verified directly (see [`DATA_SOURCES.md`](DATA_SOURCES.md)):
+1. `RA2019_A2.csv` (state accidents and rates, 2016–2019)
+2. `Road_Accidents_India.xls` (national totals: 1970, 1980, 1990, 1994–2017)
+3. `only_road_accidents_data3.csv` (2001–2014 time-of-day bands)
+4. `only_road_accidents_data_month2.csv` (2001–2014 monthly totals)
+
+Do **not** add or use `indian_roads_dataset.csv` (skipped) or `accident_prediction_india.csv` (excluded).
+
+## Quick Start on Windows
+
+### Requirements
+- **Git** (for cloning the repository)
+- **Python 3.11+** (with *Add python.exe to PATH* checked during install)
+- **Node.js LTS** (includes `npm`)
+
+### Run
+1. Clone this repository:
+   ```bat
+   git clone https://github.com/sanjaykumar3L/DHV-CAP.git
+   ```
+2. Copy the 4 manual supporting files listed above (`RA2019_A2.csv`, `Road_Accidents_India.xls`, `only_road_accidents_data3.csv`, `only_road_accidents_data_month2.csv`) into `DHV-CAP\data\raw\`. (`News Crashes.xlsx` and `Data Dictionary.xlsx` are already there.)
+3. Double-click **`run.bat`** in the repo root.
+   - On first run, it creates `.venv`, installs `requirements.txt`, checks that all 6 raw files exist, runs the full pipeline (`audit`, `clean`, `integrate`, `analyse`, `eval_pairs`), installs `frontend\node_modules`, starts the FastAPI backend on port `8000` in a separate window, and opens the React app in your browser via `npm run dev -- --open`.
+   - On later runs, it skips setup and pipeline steps once `.venv\ready` and `data\processed\evaluation_pairs.json` exist.
 
 ## Folder Structure
 ```text
 DHV-CAP/
   data/
-    raw/            # Raw Section 7 files (never modified)
+    raw/            # 2 CC BY 4.0 files committed; add 4 supporting files manually
     processed/      # Generated Parquet, GeoJSON, analysis JSON, evaluation_pairs.json
   pipeline/
     audit.py        # Phase 1: audit data/raw/ against Section 7
@@ -47,10 +68,12 @@ DHV-CAP/
   frontend/         # React + TypeScript + Vite + Tailwind CSS + Plotly + MapLibre
   tests/            # pytest suite (Phases 0-8) + e2e_playwright.py (Phase 9)
   reports/          # Markdown & JSON reports for Phases 1-4
+  DATA_SOURCES.md   # Source links, licences, checksums, and credits
+  run.bat           # Windows one-click launcher (CRLF)
   requirements.txt  # Pinned Python dependencies
 ```
 
-## Setup & Run (Fresh Clone)
+## Setup & Run (Manual / macOS / Linux)
 
 ### 1. Clone, Python Environment & Pipeline
 ```bash
@@ -61,7 +84,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# Copy the 6 Section 7 files into data/raw/ first, then run:
+# Copy the 4 manual supporting files into data/raw/ first, then run:
 python -m pipeline.audit       # Phase 1
 python -m pipeline.clean       # Phase 2
 python -m pipeline.integrate   # Phase 3 (caches official-outline boundaries)

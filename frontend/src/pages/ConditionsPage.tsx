@@ -15,9 +15,14 @@ import {
   formatFatalityBand,
   formatRoadType,
   formatStrikingObject,
+  formatVictimMode,
   getSemanticColors,
 } from "../utils/display";
-import { topCategoryFinding } from "../utils/findings";
+import {
+  genderFinding,
+  strikingObjectFinding,
+  victimModeFinding,
+} from "../utils/findings";
 
 interface ConditionsPageProps {
   filters: PrimaryFilters;
@@ -25,7 +30,10 @@ interface ConditionsPageProps {
 
 const MISSING_PARAMS = [
   { param: "Road type (National highway, State highway, Other roads)", status: "Available in primary data" },
-  { param: "Vehicle category (Vehicle 1 & 2)", status: "Available in primary data" },
+  {
+    param: "Victim's mode / road user (Vehicle 1) & striking object (Vehicle/Object 2)",
+    status: "Available (Vehicle 1 includes Pedestrians; 'Nil' shown as Not specified)",
+  },
   { param: "Crash type", status: "Available in primary data" },
   { param: "Time of day", status: "Not available in primary (use 2001–2014 bands on Time page)" },
   { param: "Junction type", status: "Not available" },
@@ -70,12 +78,12 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
     };
   }, [filters]);
 
-  // Vehicle 1 vs Vehicle/Object 2 heatmap (top 8 x top 8; "Nil" displayed as "No other vehicle/object").
+  // Victim's mode / road user vs Striking Vehicle/Object heatmap (top 8 x top 8).
   const vehicleHeatmap = useMemo(() => {
     const v1Counts = new Map<string, number>();
     const v2Counts = new Map<string, number>();
     for (const r of rows) {
-      const k1 = r.vehicle_1 || "Unknown";
+      const k1 = formatVictimMode(r.vehicle_1 || "");
       const k2 = formatStrikingObject(r.vehicle_object_2 || "Unknown");
       v1Counts.set(k1, (v1Counts.get(k1) ?? 0) + 1);
       v2Counts.set(k2, (v2Counts.get(k2) ?? 0) + 1);
@@ -86,7 +94,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
       topV2.map((x2) =>
         rows.filter(
           (r) =>
-            (r.vehicle_1 || "Unknown") === x1 &&
+            formatVictimMode(r.vehicle_1 || "") === x1 &&
             formatStrikingObject(r.vehicle_object_2 || "Unknown") === x2
         ).length
       )
@@ -101,7 +109,8 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
       });
     });
 
-    return { topV1, topV2, z, peakPair };
+    const totalShown = z.reduce((sum, row) => sum + row.reduce((a, b) => a + b, 0), 0);
+    return { topV1, topV2, z, peakPair, totalShown };
   }, [rows]);
 
   // 100% stacked fatality-band shares for Million-plus cities vs All other places.
@@ -118,7 +127,9 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         (g) =>
           rows.filter((r) => r.is_million_plus_city === g.key && r.fatality_band === band).length
       );
-      const pcts = counts.map((c, idx) => (totals[idx] > 0 ? Number(((c / totals[idx]) * 100).toFixed(1)) : 0));
+      const pcts = counts.map((c, idx) =>
+        totals[idx] > 0 ? Number(((c / totals[idx]) * 100).toFixed(1)) : 0
+      );
       return { band, counts, pcts };
     });
 
@@ -132,75 +143,73 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
     return { labels: groups.map((g) => g.label), totals, series, finding };
   }, [rows]);
 
-  // Road type -> Crash type -> Fatality band Sankey (includes "Other crash types" so all rows are kept).
-  const sankeyData = useMemo(() => {
-    if (rows.length === 0) return null;
+  // Parallel Categories (parcats): preserves exact individual-crash Road Type -> Crash Type -> Fatality Band paths.
+  const parcatsData = useMemo(() => {
+    const validRows = rows.filter(
+      (r) =>
+        Boolean(r.road_type && r.road_type.trim()) &&
+        Boolean(r.crash_type && r.crash_type.trim()) &&
+        Boolean(r.fatality_band && r.fatality_band.trim())
+    );
+    const excludedCount = rows.length - validRows.length;
+    if (validRows.length === 0) return null;
+
+    const ctCounts = new Map<string, number>();
+    for (const r of validRows) {
+      ctCounts.set(r.crash_type, (ctCounts.get(r.crash_type) ?? 0) + 1);
+    }
+    const topCtList = [...ctCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([k]) => k);
+    const topCtSet = new Set(topCtList);
+    const hasOtherCt = validRows.some((r) => !topCtSet.has(r.crash_type));
+    const ctOrder = hasOtherCt ? [...topCtList, "Other crash types"] : topCtList;
 
     const roadOrder: Array<"NH" | "SH" | "OR"> = ["NH", "SH", "OR"];
     const bandOrder: Array<"1" | "2-3" | "4+"> = ["1", "2-3", "4+"];
 
-    const ctCounts = new Map<string, number>();
-    for (const r of rows) {
-      const ct = r.crash_type || "Unknown";
-      ctCounts.set(ct, (ctCounts.get(ct) ?? 0) + 1);
-    }
-    const topCt = new Set(
-      [...ctCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => k)
+    const roads = validRows.map((r) => formatRoadType(r.road_type));
+    const crashTypes = validRows.map((r) =>
+      topCtSet.has(r.crash_type) ? r.crash_type : "Other crash types"
     );
-    const ctNodes = [...topCt];
-    const hasOtherCt = rows.some((r) => !topCt.has(r.crash_type || "Unknown"));
-    if (hasOtherCt) ctNodes.push("Other crash types");
+    const bands = validRows.map((r) => formatFatalityBand(r.fatality_band));
 
-    const roadNodes = roadOrder.map((c) => formatRoadType(c));
-    const bandNodes = bandOrder.map((b) => formatFatalityBand(b));
-    const labels = [...roadNodes, ...ctNodes, ...bandNodes];
+    // Encode band as 0 / 0.5 / 1 so ribbons use the exact exclusive fatality-band colours.
+    const bandValues = validRows.map((r) =>
+      r.fatality_band === "1" ? 0 : r.fatality_band === "2-3" ? 0.5 : 1
+    );
 
-    const nodeColors = [
-      ...roadOrder.map((c) => colors.road[c]),
-      ...ctNodes.map(() => colors.secondary),
-      ...bandOrder.map((b) => colors.fatalityBand[b]),
-    ];
+    // Dynamic 2-line finding: compare 4+ killed share for the largest crash type across NH vs OR (when both exist).
+    const focusCt = topCtList[0] ?? "";
+    const nhFocus = validRows.filter((r) => r.crash_type === focusCt && r.road_type === "NH");
+    const orFocus = validRows.filter((r) => r.crash_type === focusCt && r.road_type === "OR");
+    const exclNote = excludedCount > 0 ? ` ${excludedCount} rows with missing values excluded.` : "";
+    let finding = `Exact record-level paths for all ${validRows.length.toLocaleString()} crashes (ribbon colour = fatality band).${exclNote}`;
 
-    const roadIdx = (code: string) => roadOrder.indexOf(code as "NH" | "SH" | "OR");
-    const ctIdx = (ct: string) =>
-      roadNodes.length + (topCt.has(ct) ? ctNodes.indexOf(ct) : ctNodes.indexOf("Other crash types"));
-    const bandIdx = (b: string) =>
-      roadNodes.length + ctNodes.length + bandOrder.indexOf(b as "1" | "2-3" | "4+");
+    if (focusCt && nhFocus.length >= 5 && orFocus.length >= 5) {
+      const nh4Pct = ((nhFocus.filter((r) => r.fatality_band === "4+").length / nhFocus.length) * 100).toFixed(1);
+      const or4Pct = ((orFocus.filter((r) => r.fatality_band === "4+").length / orFocus.length) * 100).toFixed(1);
+      finding = `Exact paths for ${validRows.length.toLocaleString()} crashes. For ${focusCt}, 4+ killed is ${nh4Pct}% on National highway vs ${or4Pct}% on Other roads.${exclNote}`;
+    } else if (focusCt) {
+      const focusRows = validRows.filter((r) => r.crash_type === focusCt);
+      const pct4 = ((focusRows.filter((r) => r.fatality_band === "4+").length / focusRows.length) * 100).toFixed(1);
+      finding = `Exact paths for ${validRows.length.toLocaleString()} crashes (top: ${focusCt}, ${pct4}% with 4+ killed).${exclNote}`;
+    }
 
-    const linkMap = new Map<string, number>();
-    const addLink = (s: number, t: number) => {
-      if (s < 0 || t < 0) return;
-      const key = `${s}->${t}`;
-      linkMap.set(key, (linkMap.get(key) ?? 0) + 1);
+    return {
+      validCount: validRows.length,
+      excludedCount,
+      roads,
+      crashTypes,
+      bands,
+      bandValues,
+      roadCategoryOrder: roadOrder.map((c) => formatRoadType(c)),
+      ctOrder,
+      bandCategoryOrder: bandOrder.map((b) => formatFatalityBand(b)),
+      finding,
     };
-
-    for (const r of rows) {
-      const rI = roadIdx(r.road_type);
-      const cI = ctIdx(r.crash_type || "Unknown");
-      const bI = bandIdx(r.fatality_band);
-      addLink(rI, cI);
-      addLink(cI, bI);
-    }
-
-    const source: number[] = [];
-    const target: number[] = [];
-    const value: number[] = [];
-    const linkColor: string[] = [];
-
-    for (const [k, v] of linkMap.entries()) {
-      const [sStr, tStr] = k.split("->");
-      const sI = Number(sStr);
-      const tI = Number(tStr);
-      source.push(sI);
-      target.push(tI);
-      value.push(v);
-      linkColor.push(
-        theme === "dark" ? "rgba(148, 163, 184, 0.28)" : "rgba(100, 116, 139, 0.25)"
-      );
-    }
-
-    return { labels, nodeColors, source, target, value, linkColor };
-  }, [rows, colors, theme]);
+  }, [rows]);
 
   if (loading) {
     return (
@@ -222,7 +231,9 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
   const yrs = dist.years;
   const n = dist.record_count;
 
-  const v1 = (d.vehicle_1 ?? []).slice(0, 8);
+  const v1 = (d.vehicle_1 ?? [])
+    .slice(0, 8)
+    .map((i) => ({ ...i, label: formatVictimMode(i.label) }));
   const v2 = (d.vehicle_object_2_top12 ?? [])
     .slice(0, 8)
     .map((i) => ({ ...i, label: formatStrikingObject(i.label) }));
@@ -276,14 +287,23 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
     },
   ];
 
+  const parcatsColorscale: Array<[number, string]> = [
+    [0, colors.fatalityBand["1"]],
+    [0.33, colors.fatalityBand["1"]],
+    [0.34, colors.fatalityBand["2-3"]],
+    [0.66, colors.fatalityBand["2-3"]],
+    [0.67, colors.fatalityBand["4+"]],
+    [1, colors.fatalityBand["4+"]],
+  ];
+
   return (
     <div className="space-y-4">
-      {/* New CO2 Flow & Matrix Visualisations */}
+      {/* Victim's mode / road user vs Striking object matrix */}
       <ChartCard
-        title="Vehicle vs Striking Vehicle / Object Heatmap"
+        title="Victim's Mode / Road User vs Striking Vehicle / Object"
         finding={
           vehicleHeatmap.peakPair.count > 0
-            ? `Most frequent pairing in top 8×8: ${vehicleHeatmap.peakPair.v1} × ${vehicleHeatmap.peakPair.v2} (${vehicleHeatmap.peakPair.count.toLocaleString()} crashes).`
+            ? `Top pair: ${vehicleHeatmap.peakPair.v1} × ${vehicleHeatmap.peakPair.v2} (${vehicleHeatmap.peakPair.count.toLocaleString()} crashes). Shows top 8×8 categories (${vehicleHeatmap.totalShown.toLocaleString()} of ${n.toLocaleString()} rows).`
             : "No matching crashes in current view."
         }
         source={src}
@@ -291,7 +311,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         recordCount={n}
       >
         <PlotlyChart
-          ariaLabel="Heatmap of primary vehicle versus striking vehicle or object"
+          ariaLabel="Heatmap of victim's mode or road user versus striking vehicle or object"
           height={310}
           data={[
             {
@@ -301,57 +321,100 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
               z: vehicleHeatmap.z,
               colorscale: "Viridis",
               colorbar: { title: { text: "Crashes" } },
-              hovertemplate: "Victim: %{y}<br>Other: %{x}<br>Crashes: %{z:,}<extra></extra>",
+              hovertemplate: "Victim's mode: %{y}<br>Other: %{x}<br>Crashes: %{z:,}<extra></extra>",
             } as Plotly.Data,
           ]}
           layout={{
             margin: { l: 130, r: 40, t: 10, b: 64 },
             xaxis: { type: "category", tickangle: -20, title: { text: "Striking vehicle / object" } },
-            yaxis: { type: "category", autorange: "reversed", title: { text: "Primary vehicle" } },
+            yaxis: { type: "category", autorange: "reversed", title: { text: "Victim's mode / road user" } },
           }}
         />
       </ChartCard>
 
-      {sankeyData && (
+      {/* Parallel Categories (replaces Sankey): preserves exact individual-record 3-way paths */}
+      {parcatsData && (
         <ChartCard
-          title="Flow: Road Type → Crash Type → Fatality Band"
-          finding={`Shows how all ${n.toLocaleString()} fatal crashes in view connect across road type, top 6 crash types (plus Other crash types), and persons killed per crash.`}
+          title="Crash Paths: Road Type → Crash Type → Fatality Band"
+          finding={parcatsData.finding}
+          source={src}
+          years={yrs}
+          recordCount={parcatsData.validCount}
+          hint="Hover ribbons for exact counts"
+        >
+          <div className="mb-1.5 flex flex-wrap items-center gap-3 text-[11px]" style={{ color: "var(--text-muted)" }}>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: colors.fatalityBand["1"] }} />
+              {formatFatalityBand("1")}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: colors.fatalityBand["2-3"] }} />
+              {formatFatalityBand("2-3")}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: colors.fatalityBand["4+"] }} />
+              {formatFatalityBand("4+")}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <div className="min-w-[780px]">
+              <PlotlyChart
+                ariaLabel="Parallel categories diagram preserving exact road type, crash type, and fatality band paths per crash"
+                height={390}
+                data={[
+                  {
+                    type: "parcats",
+                    arrangement: "perpendicular",
+                    hoveron: "color",
+                    hoverinfo: "count+probability",
+                    labelfont: { size: 12, color: colors.text },
+                    tickfont: { size: 11, color: colors.text },
+                    dimensions: [
+                      {
+                        label: "Road Type",
+                        values: parcatsData.roads,
+                        categoryorder: "array",
+                        categoryarray: parcatsData.roadCategoryOrder,
+                      },
+                      {
+                        label: "Crash Type (top 6 + Other)",
+                        values: parcatsData.crashTypes,
+                        categoryorder: "array",
+                        categoryarray: parcatsData.ctOrder,
+                      },
+                      {
+                        label: "Fatality Band",
+                        values: parcatsData.bands,
+                        categoryorder: "array",
+                        categoryarray: parcatsData.bandCategoryOrder,
+                      },
+                    ],
+                    line: {
+                      color: parcatsData.bandValues,
+                      colorscale: parcatsColorscale,
+                      cmin: 0,
+                      cmax: 1,
+                      shape: "hspline",
+                    },
+                  } as unknown as Plotly.Data,
+                ]}
+                layout={{ margin: { l: 122, r: 80, t: 28, b: 18 } }}
+              />
+            </div>
+          </div>
+        </ChartCard>
+      )}
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <ChartCard
+          title="Victim's Mode / Road User (incl. Pedestrians)"
+          finding={victimModeFinding(v1, n)}
           source={src}
           years={yrs}
           recordCount={n}
         >
           <PlotlyChart
-            ariaLabel="Sankey flow diagram connecting road type, crash type, and fatality band"
-            height={360}
-            data={[
-              {
-                type: "sankey",
-                arrangement: "snap",
-                node: {
-                  pad: 14,
-                  thickness: 16,
-                  line: { color: theme === "dark" ? "#0f172a" : "#ffffff", width: 0.7 },
-                  label: sankeyData.labels,
-                  color: sankeyData.nodeColors,
-                },
-                link: {
-                  source: sankeyData.source,
-                  target: sankeyData.target,
-                  value: sankeyData.value,
-                  color: sankeyData.linkColor,
-                  hovertemplate: "%{source.label} → %{target.label}: %{value:,} crashes<extra></extra>",
-                },
-              } as unknown as Plotly.Data,
-            ]}
-            layout={{ margin: { l: 12, r: 12, t: 14, b: 14 } }}
-          />
-        </ChartCard>
-      )}
-
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <ChartCard title="Primary Vehicle Category (Vehicle 1)" finding={topCategoryFinding(v1, "vehicle")} source={src} years={yrs} recordCount={n}>
-          <PlotlyChart
-            ariaLabel="Horizontal bar chart of Vehicle 1 categories"
+            ariaLabel="Horizontal bar chart of victim's mode or road user categories including pedestrians"
             height={260}
             data={[
               {
@@ -367,7 +430,13 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
           />
         </ChartCard>
 
-        <ChartCard title="Striking Vehicle / Object (Vehicle/Object 2)" finding={topCategoryFinding(v2, "striking object")} source={src} years={yrs} recordCount={n}>
+        <ChartCard
+          title="Striking Vehicle / Object (Vehicle/Object 2)"
+          finding={strikingObjectFinding(v2, n)}
+          source={src}
+          years={yrs}
+          recordCount={n}
+        >
           <PlotlyChart
             ariaLabel="Horizontal bar chart of Vehicle or Object 2 categories"
             height={260}
@@ -413,7 +482,13 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
           />
         </ChartCard>
 
-        <ChartCard title="Victim Gender (Missing Values Kept)" finding={topCategoryFinding(gender, "gender")} source={src} years={yrs} recordCount={n}>
+        <ChartCard
+          title="Victim Gender (Missing Values Kept)"
+          finding={genderFinding(gender)}
+          source={src}
+          years={yrs}
+          recordCount={n}
+        >
           <PlotlyChart
             ariaLabel="Bar chart of reported victim gender including missing category"
             height={220}

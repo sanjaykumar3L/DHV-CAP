@@ -4,12 +4,88 @@ import {
   filtersToApiQuery,
   hasActiveFilters,
   searchParamsToFilters,
+  type CrashFeatureProperties,
 } from "../api/client";
+import { formatVictimMode } from "./display";
 import {
   fatalityBandFinding,
+  genderFinding,
+  roadTypeFinding,
+  stateReportsFinding,
+  strikingObjectFinding,
   topCategoryFinding,
+  victimModeFinding,
   weekdayFinding,
 } from "./findings";
+
+const SAMPLE_ROWS: CrashFeatureProperties[] = [
+  {
+    s_no: 1,
+    crash_date: "2023-05-01",
+    crash_month: "May",
+    crash_weekday: "Monday",
+    state: "Maharashtra",
+    spatial_state: "Maharashtra",
+    spatial_state_match: true,
+    location: "Pune",
+    is_million_plus_city: true,
+    road_type: "OR",
+    crash_type: "Hit and Run",
+    vehicle_1: "Pedestrian",
+    vehicle_object_2: "Truck",
+    killed: 1,
+    injured: 0,
+    fatality_band: "1",
+    is_2021_crash: false,
+    is_possible_duplicate: false,
+    is_proxy_location: false,
+    proxy_location_keyword: null,
+  },
+  {
+    s_no: 2,
+    crash_date: "2023-05-02",
+    crash_month: "May",
+    crash_weekday: "Tuesday",
+    state: "Uttar Pradesh",
+    spatial_state: "Uttar Pradesh",
+    spatial_state_match: true,
+    location: "Agra",
+    is_million_plus_city: false,
+    road_type: "NH",
+    crash_type: "Head On Collision",
+    vehicle_1: "Car",
+    vehicle_object_2: "Nil",
+    killed: 5,
+    injured: 2,
+    fatality_band: "4+",
+    is_2021_crash: false,
+    is_possible_duplicate: false,
+    is_proxy_location: false,
+    proxy_location_keyword: null,
+  },
+  {
+    s_no: 3,
+    crash_date: "2023-05-03",
+    crash_month: "May",
+    crash_weekday: "Wednesday",
+    state: "Maharashtra",
+    spatial_state: "Maharashtra",
+    spatial_state_match: true,
+    location: "Mumbai",
+    is_million_plus_city: true,
+    road_type: "SH",
+    crash_type: "Head On Collision",
+    vehicle_1: "Nil",
+    vehicle_object_2: "Bus",
+    killed: 2,
+    injured: 1,
+    fatality_band: "2-3",
+    is_2021_crash: false,
+    is_possible_duplicate: false,
+    is_proxy_location: false,
+    proxy_location_keyword: null,
+  },
+];
 
 describe("URL filter helpers", () => {
   it("serializes and parses active filters cleanly", () => {
@@ -54,5 +130,61 @@ describe("Computed one-line findings", () => {
         { label: "Sunday", count: 450, share_pct: 16.0 },
       ])
     ).toContain("Sunday");
+  });
+
+  it("computes dynamic fatality-vs-death share, road medians, and news-report caveats", () => {
+    const fb = fatalityBandFinding(
+      [
+        { label: "1", count: 1, share_pct: 33.3 },
+        { label: "2-3", count: 1, share_pct: 33.3 },
+        { label: "4+", count: 1, share_pct: 33.3 },
+      ],
+      SAMPLE_ROWS
+    );
+    expect(fb).toContain("12.5% of deaths"); // 1 of 8 total killed
+    expect(fb).toContain("62.5% of deaths"); // 5 of 8 total killed
+    expect(fb).toContain("Fatal news reports only");
+
+    const rt = roadTypeFinding(SAMPLE_ROWS, [{ label: "OR", count: 1, share_pct: 33.3 }]);
+    expect(rt).toContain("Other roads: med 1");
+    expect(rt).toContain("National highway: med 5");
+    expect(rt).toContain("road length & traffic");
+
+    expect(stateReportsFinding(SAMPLE_ROWS, "treemap")).toContain("News reports, not road risk");
+    expect(stateReportsFinding(SAMPLE_ROWS, "top10")).toContain("Maharashtra leads");
+    expect(stateReportsFinding(SAMPLE_ROWS, "top10")).toContain("not road risk");
+  });
+
+  it("formats Vehicle 1 Nil as Not specified and notes pedestrians and missing values", () => {
+    expect(formatVictimMode("Nil")).toBe("Not specified");
+    expect(formatVictimMode("Pedestrian")).toBe("Pedestrian");
+
+    const vm = victimModeFinding(
+      [
+        { label: "Two Wheeler", count: 1124, share_pct: 38.8 },
+        { label: "Pedestrian", count: 465, share_pct: 16.0 },
+      ],
+      2898
+    );
+    expect(vm).toContain("Pedestrians: 465 (16.0%)");
+
+    const so = strikingObjectFinding(
+      [
+        { label: "Truck", count: 905, share_pct: 31.2 },
+        { label: "Nil", count: 251, share_pct: 8.7 },
+        { label: "Unidentified", count: 194, share_pct: 6.7 },
+      ],
+      2898
+    );
+    expect(so).toContain("No other object: 251 (8.7%)");
+    expect(so).toContain("Unidentified: 194 (6.7%)");
+
+    const gd = genderFinding([
+      { label: "Male", count: 1722, share_pct: 59.4 },
+      { label: "Both", count: 561, share_pct: 19.4 },
+      { label: "(not available)", count: 263, share_pct: 9.1 },
+    ]);
+    expect(gd).toContain("Both (multi-victim)");
+    expect(gd).toContain("missing values kept");
   });
 });

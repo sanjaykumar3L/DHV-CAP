@@ -19,6 +19,8 @@ import {
 } from "../utils/display";
 import {
   fatalityBandFinding,
+  roadTypeFinding,
+  stateReportsFinding,
   topCategoryFinding,
   weekdayFinding,
 } from "../utils/findings";
@@ -267,7 +269,7 @@ export function OverviewPage({
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ChartCard
           title="Fatality Band (Magnitude, Not Severity Class)"
-          finding={fatalityBandFinding(fbItems)}
+          finding={fatalityBandFinding(fbItems, crashRows)}
           source={src}
           years={yrs}
           recordCount={n}
@@ -309,7 +311,7 @@ export function OverviewPage({
 
         <ChartCard
           title="Road Type"
-          finding={topCategoryFinding(rtReadableItems, "road type")}
+          finding={roadTypeFinding(crashRows, rtReadableItems)}
           source={src}
           years={yrs}
           recordCount={n}
@@ -344,18 +346,14 @@ export function OverviewPage({
         </ChartCard>
       </div>
 
-      {/* State Treemap (all states/UTs in current view) */}
+      {/* State Treemap (overall share across all states/UTs in current view) */}
       <ChartCard
-        title="State Share Treemap (All Reported States & UTs)"
-        finding={
-          stateTreemap.labels.length > 0
-            ? `${stateTreemap.totalStates} states/UTs in view; largest share is ${stateTreemap.labels[0]} (${stateTreemap.values[0].toLocaleString()} crashes).`
-            : "No states in current view."
-        }
+        title="State Share Treemap — All States & UTs (Reported Crashes, Not Risk)"
+        finding={stateReportsFinding(crashRows, "treemap")}
         source={src}
         years={yrs}
         recordCount={n}
-        hint="Click a state to filter"
+        hint="Overall share · click to filter"
       >
         <PlotlyChart
           ariaLabel="Treemap of reported fatal crashes across all states and union territories"
@@ -392,12 +390,12 @@ export function OverviewPage({
       {/* Secondary row: Top States + Top Crash Types */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ChartCard
-          title="Top 10 States (Reported Fatal Crashes)"
-          finding={topCategoryFinding(stateItems, "state")}
+          title="Top 10 States — Ranked Count (Reported Crashes, Not Risk)"
+          finding={stateReportsFinding(crashRows, "top10")}
           source={src}
           years={yrs}
           recordCount={n}
-          hint="Click a bar to filter"
+          hint="Ranked comparison · click to filter"
         >
           <PlotlyChart
             ariaLabel="Horizontal bar chart of top states by reported fatal crashes"
@@ -409,20 +407,29 @@ export function OverviewPage({
                 orientation: "h",
                 y: [...stateItems].reverse().map((i) => i.label),
                 x: [...stateItems].reverse().map((i) => i.count),
-                marker: { color: colors.crashes },
-                hovertemplate: "%{y}: %{x:,} crashes<extra></extra>",
+                marker: {
+                  color: [...stateItems].reverse().map((i) => {
+                    if (filters.state && filters.state !== i.label) return colors.muted;
+                    return colors.crashes;
+                  }),
+                },
+                hovertemplate: "%{y}: %{x:,} reported fatal crashes<extra></extra>",
               },
             ]}
             layout={{
               margin: { l: 120, r: 16, t: 8, b: 36 },
-              xaxis: { title: { text: "Crashes" } },
+              xaxis: { title: { text: "Reported fatal crashes" } },
             }}
           />
         </ChartCard>
 
         <ChartCard
           title="Top Crash Types"
-          finding={topCategoryFinding(crashItems, "crash type")}
+          finding={topCategoryFinding(
+            crashItems,
+            "crash type",
+            "Labels follow article descriptions; not official police codes."
+          )}
           source={src}
           years={yrs}
           recordCount={n}

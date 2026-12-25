@@ -3,7 +3,12 @@ import { fetchCrashes, type CrashFeatureProperties, type PrimaryFilters } from "
 import { PlotlyChart } from "../charts/PlotlyChart";
 import { ChartCard } from "../components/ChartCard";
 import { useResolvedTheme } from "../components/ThemeSelect";
-import { formatRoadType, getSemanticColors } from "../utils/display";
+import {
+  formatFatalityBand,
+  formatRoadType,
+  formatVictimMode,
+  getSemanticColors,
+} from "../utils/display";
 
 interface ExplorePageProps {
   filters: PrimaryFilters;
@@ -20,9 +25,9 @@ const VARIABLES: VariableSpec[] = [
   { id: "road_type", label: "Road type", type: "categorical" },
   { id: "fatality_band", label: "Fatality band (1, 2–3, 4+)", type: "categorical" },
   { id: "crash_type", label: "Crash type", type: "categorical" },
-  { id: "vehicle_1", label: "Vehicle 1", type: "categorical" },
+  { id: "vehicle_1", label: "Victim's mode / road user (incl. Pedestrians)", type: "categorical" },
   { id: "crash_weekday", label: "Weekday (from crash date)", type: "categorical" },
-  { id: "state", label: "State (reported)", type: "categorical" },
+  { id: "state", label: "State (reported, not risk)", type: "categorical" },
   { id: "killed", label: "Killed (count)", type: "numeric" },
   { id: "injured", label: "Injured (count)", type: "numeric" },
 ];
@@ -56,8 +61,20 @@ function getSuitableCharts(x: VariableSpec, y: VariableSpec | null): Array<{ id:
 function displayValue(field: keyof CrashFeatureProperties, raw: unknown): string {
   if (raw === null || raw === undefined || raw === "") return "(missing)";
   const str = String(raw);
-  return field === "road_type" ? formatRoadType(str) : str;
+  if (field === "road_type") return formatRoadType(str);
+  if (field === "fatality_band") return formatFatalityBand(str);
+  if (field === "vehicle_1") return formatVictimMode(str);
+  return str;
 }
+
+function computeMedian(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+}
+
+const BAND_ORDER = ["1 killed", "2–3 killed", "4+ killed"];
 
 export function ExplorePage({ filters }: ExplorePageProps) {
   const [rows, setRows] = useState<CrashFeatureProperties[]>([]);
@@ -67,7 +84,15 @@ export function ExplorePage({ filters }: ExplorePageProps) {
   const [yId, setYId] = useState<string>("fatality_band");
   const [chartType, setChartType] = useState<ChartType>("grouped_bar");
   const theme = useResolvedTheme();
-  const palette = getSemanticColors(theme).palette;
+  const colors = getSemanticColors(theme);
+  const palette = colors.palette;
+
+  const bandColorForLabel = (label: string): string | null => {
+    if (label === "1 killed") return colors.fatalityBand["1"];
+    if (label === "2–3 killed") return colors.fatalityBand["2-3"];
+    if (label === "4+ killed") return colors.fatalityBand["4+"];
+    return null;
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +133,10 @@ export function ExplorePage({ filters }: ExplorePageProps) {
       return { traces: [] as Plotly.Data[], layout: {} as Partial<Plotly.Layout>, finding: "No records match the current filters." };
     }
     const topCats = (field: keyof CrashFeatureProperties, limit = 8) => {
+      if (field === "fatality_band") {
+        const present = new Set(rows.map((r) => displayValue(field, r[field])));
+        return BAND_ORDER.filter((b) => present.has(b));
+      }
       const m = new Map<string, number>();
       for (const r of rows) {
         const k = displayValue(field, r[field]);
@@ -118,28 +147,36 @@ export function ExplorePage({ filters }: ExplorePageProps) {
 
     if (!ySpec) {
       if (chartType === "histogram") {
-        const vals = rows.map((r) => Number(r[xSpec.id]));
+        const vals = rows.map((r) => Number(r[xSpec.id])).filter((v) => Number.isFinite(v));
+        const med = computeMedian(vals);
         const max = Math.max(...vals);
         return {
           traces: [{ type: "histogram", x: vals, marker: { color: palette[0] } } as Plotly.Data],
           layout: { xaxis: { title: { text: xSpec.label } }, yaxis: { title: { text: "Crashes" } } },
-          finding: `Distribution of ${xSpec.label} across ${rows.length.toLocaleString()} crashes (max = ${max}).`,
+          finding: `Median ${med}, max ${max} across ${vals.length.toLocaleString()} fatal news reports (right-skewed counts).`,
         };
       }
       if (chartType === "box") {
-        const vals = rows.map((r) => Number(r[xSpec.id]));
+        const vals = rows.map((r) => Number(r[xSpec.id])).filter((v) => Number.isFinite(v));
+        const med = computeMedian(vals);
+        const max = Math.max(...vals);
         return {
           traces: [{ type: "box", y: vals, name: xSpec.label, marker: { color: palette[0] } } as Plotly.Data],
           layout: { yaxis: { title: { text: xSpec.label } } },
-          finding: `Spread and outliers for ${xSpec.label} across ${rows.length.toLocaleString()} crashes.`,
+          finding: `Median ${med}, max ${max} across ${vals.length.toLocaleString()} fatal news reports (shows outliers).`,
         };
       }
       const cats = topCats(xSpec.id, 10);
       const counts = cats.map((c) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === c).length);
+      const topPct = ((counts[0] / rows.length) * 100).toFixed(1);
+      const barColors =
+        xSpec.id === "fatality_band"
+          ? cats.map((c) => bandColorForLabel(c) ?? palette[0])
+          : palette[0];
       return {
-        traces: [{ type: "bar", x: cats, y: counts, marker: { color: palette[0] } } as Plotly.Data],
+        traces: [{ type: "bar", x: cats, y: counts, marker: { color: barColors } } as Plotly.Data],
         layout: { xaxis: { type: "category", title: { text: xSpec.label } }, yaxis: { title: { text: "Crashes" } } },
-        finding: `Most frequent ${xSpec.label}: ${cats[0]} (${counts[0].toLocaleString()} crashes).`,
+        finding: `Top: ${cats[0]} (${counts[0].toLocaleString()}, ${topPct}% of view). News reports only; not exposure-adjusted.`,
       };
     }
 
@@ -150,10 +187,29 @@ export function ExplorePage({ filters }: ExplorePageProps) {
         const z = ys.map((yv) =>
           xs.map((xv) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === xv && displayValue(ySpec.id, r[ySpec.id]) === yv).length)
         );
+        let peak = { x: "", y: "", count: 0 };
+        ys.forEach((yv, i) => {
+          xs.forEach((xv, j) => {
+            if (z[i][j] > peak.count) peak = { x: xv, y: yv, count: z[i][j] };
+          });
+        });
         return {
-          traces: [{ type: "heatmap", x: xs, y: ys, z, colorscale: "Viridis" } as Plotly.Data],
-          layout: { xaxis: { type: "category", title: { text: xSpec.label } }, yaxis: { type: "category", title: { text: ySpec.label } } },
-          finding: `Joint counts of ${xSpec.label} (top ${xs.length}) × ${ySpec.label} (top ${ys.length}).`,
+          traces: [
+            {
+              type: "heatmap",
+              x: xs,
+              y: ys,
+              z,
+              colorscale: "Viridis",
+              colorbar: { title: { text: "Crashes" } },
+              hovertemplate: `${xSpec.label}: %{x}<br>${ySpec.label}: %{y}<br>Crashes: %{z:,}<extra></extra>`,
+            } as Plotly.Data,
+          ],
+          layout: {
+            xaxis: { type: "category", title: { text: xSpec.label } },
+            yaxis: { type: "category", title: { text: ySpec.label } },
+          },
+          finding: `Top pair: ${peak.x} × ${peak.y} (${peak.count.toLocaleString()}). Top ${xs.length}×${ys.length} only; association, not causation.`,
         };
       }
       const traces: Plotly.Data[] = ys.map((yv, idx) => ({
@@ -161,7 +217,13 @@ export function ExplorePage({ filters }: ExplorePageProps) {
         name: yv,
         x: xs,
         y: xs.map((xv) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === xv && displayValue(ySpec.id, r[ySpec.id]) === yv).length),
-        marker: { color: palette[idx % palette.length] },
+        marker: {
+          color:
+            ySpec.id === "fatality_band"
+              ? bandColorForLabel(yv) ?? palette[idx % palette.length]
+              : palette[idx % palette.length],
+        },
+        hovertemplate: `%{x} · ${yv}: %{y:,} crashes<extra></extra>`,
       }));
       return {
         traces,
@@ -171,7 +233,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
           xaxis: { type: "category", title: { text: xSpec.label } },
           yaxis: { title: { text: "Crashes" } },
         },
-        finding: `Comparing ${ySpec.label} counts across ${xSpec.label} (top ${xs.length} categories).`,
+        finding: `Joint counts across top ${xs.length} ${xSpec.label.toLowerCase()} groups (n = ${rows.length.toLocaleString()}); descriptive, not causal.`,
       };
     }
 
@@ -184,10 +246,11 @@ export function ExplorePage({ filters }: ExplorePageProps) {
             x: rows.map((r) => Number(r[xSpec.id])),
             y: rows.map((r) => Number(r[ySpec.id])),
             marker: { color: palette[0], opacity: 0.45, size: 6 },
+            hovertemplate: `${xSpec.label}: %{x}<br>${ySpec.label}: %{y}<extra></extra>`,
           } as Plotly.Data,
         ],
         layout: { xaxis: { title: { text: xSpec.label } }, yaxis: { title: { text: ySpec.label } } },
-        finding: `Scatter plot of ${xSpec.label} vs ${ySpec.label} (n = ${rows.length.toLocaleString()}; association only).`,
+        finding: `n = ${rows.length.toLocaleString()} crashes (overlapping integer points share coordinates; association only).`,
       };
     }
 
@@ -197,28 +260,37 @@ export function ExplorePage({ filters }: ExplorePageProps) {
     const cats = topCats(catSpec.id, 8);
     if (chartType === "bar") {
       const medians = cats.map((c) => {
-        const vals = rows.filter((r) => displayValue(catSpec.id, r[catSpec.id]) === c).map((r) => Number(r[numSpec.id])).sort((a, b) => a - b);
-        const mid = Math.floor(vals.length / 2);
-        return vals.length % 2 === 0 ? (vals[mid - 1] + vals[mid]) / 2 : vals[mid];
+        const vals = rows.filter((r) => displayValue(catSpec.id, r[catSpec.id]) === c).map((r) => Number(r[numSpec.id]));
+        return computeMedian(vals);
       });
+      const highIdx = medians.indexOf(Math.max(...medians));
+      const barColors =
+        catSpec.id === "fatality_band"
+          ? cats.map((c) => bandColorForLabel(c) ?? palette[1])
+          : palette[1];
       return {
-        traces: [{ type: "bar", x: cats, y: medians, marker: { color: palette[1] } } as Plotly.Data],
+        traces: [{ type: "bar", x: cats, y: medians, marker: { color: barColors } } as Plotly.Data],
         layout: { xaxis: { type: "category", title: { text: catSpec.label } }, yaxis: { title: { text: `Median ${numSpec.label}` } } },
-        finding: `Median ${numSpec.label} across top ${cats.length} ${catSpec.label} groups.`,
+        finding: `Highest median: ${cats[highIdx]} (${medians[highIdx]}). Medians hide spread and outliers.`,
       };
     }
     const traces: Plotly.Data[] = cats.map((c, idx) => ({
       type: "box",
       name: c,
       y: rows.filter((r) => displayValue(catSpec.id, r[catSpec.id]) === c).map((r) => Number(r[numSpec.id])),
-      marker: { color: palette[idx % palette.length] },
+      marker: {
+        color:
+          catSpec.id === "fatality_band"
+            ? bandColorForLabel(c) ?? palette[idx % palette.length]
+            : palette[idx % palette.length],
+      },
     }));
     return {
       traces,
       layout: { showlegend: false, xaxis: { type: "category", title: { text: catSpec.label } }, yaxis: { title: { text: numSpec.label } } },
-      finding: `Distribution of ${numSpec.label} across top ${cats.length} ${catSpec.label} categories.`,
+      finding: `Distribution across top ${cats.length} groups (n = ${rows.length.toLocaleString()}); fatal news reports only.`,
     };
-  }, [rows, xSpec, ySpec, chartType, palette]);
+  }, [rows, xSpec, ySpec, chartType, palette, colors]);
 
   const selectStyle = {
     backgroundColor: "var(--surface)",

@@ -93,6 +93,16 @@ export function formatStrikingObject(raw: string): string {
   return raw;
 }
 
+/**
+ * Plain label for "Nil" in Vehicle 1 (Victim's mode / road user).
+ * Data Dictionary.xlsx does not define "Nil" for Vehicle 1 (1 row: S. No. 84, Others),
+ * so we display it honestly as "Not specified" without altering raw data.
+ */
+export function formatVictimMode(raw: string): string {
+  if (!raw || raw.trim().toLowerCase() === "nil") return "Not specified";
+  return raw;
+}
+
 const MONTH_SHORT = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",

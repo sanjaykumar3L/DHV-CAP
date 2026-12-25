@@ -55,6 +55,30 @@ export function TimePage() {
   const annualNat = national.series.filter((r) => r.year >= 1994);
   const peakBand = [...tod.band_totals].sort((a, b) => b.accidents - a.accidents)[0];
 
+  const fullMonths = primary.monthly_series.filter((r) => !r.is_partial_month);
+  const fullMonthMin =
+    fullMonths.length > 0
+      ? [...fullMonths].sort((a, b) => a.crashes - b.crashes)[0]
+      : null;
+  const fullMonthMax =
+    fullMonths.length > 0
+      ? [...fullMonths].sort((a, b) => b.crashes - a.crashes)[0]
+      : null;
+  const primaryFinding =
+    fullMonthMin && fullMonthMax
+      ? `Partial months (*) use open diamonds. Full months range ${fullMonthMin.crashes} (${formatYearMonth(fullMonthMin.year_month)}) to ${fullMonthMax.crashes} (${formatYearMonth(fullMonthMax.year_month)}) — uneven news coverage, not safety trends.`
+      : "Months marked * are partial (open diamonds); uneven news coverage, not road-safety trends.";
+
+  const vehRateRows = annualNat.filter((r) => r.accidents_per_10k_vehicles !== null);
+  const firstVeh = vehRateRows[0];
+  const lastVeh = vehRateRows[vehRateRows.length - 1];
+  const killedRangeStart = annualNat[0];
+  const killedRangeEnd = annualNat[annualNat.length - 1];
+  const dualAxisFinding =
+    firstVeh && lastVeh && killedRangeStart && killedRangeEnd
+      ? `Rate/10k vehicles fell (${firstVeh.accidents_per_10k_vehicles} in ${firstVeh.year} → ${lastVeh.accidents_per_10k_vehicles} in ${lastVeh.year}) as fleets grew; deaths rose (${killedRangeStart.killed.toLocaleString()} → ${killedRangeEnd.killed.toLocaleString()}). 2017 fleet blank.`
+      : "2017 registered vehicles and road length are blank in the source file.";
+
   const primaryLabels = primary.monthly_series.map((r) =>
     formatYearMonth(r.year_month, r.is_partial_month)
   );
@@ -90,7 +114,7 @@ export function TimePage() {
         </div>
         <ChartCard
           title="News Crashes: Monthly Crashes & Persons Killed"
-          finding={`Months marked with * are partial (Dec 2021*: 2 days; Dec 2023*: 30 days) and shown with open diamond markers.`}
+          finding={primaryFinding}
           source={primary.source}
           years={primary.years}
           recordCount={primary.record_count}
@@ -197,7 +221,7 @@ export function TimePage() {
 
           <ChartCard
             title="Persons Killed &amp; Accidents per 10k Vehicles"
-            finding="2017 registered vehicles and road length are not available (blank in source file)."
+            finding={dualAxisFinding}
             source={national.source}
             years={national.years}
             recordCount={national.record_count}
@@ -240,8 +264,17 @@ export function TimePage() {
               layout={{
                 legend: { orientation: "h", y: 1.24 },
                 xaxis: { title: { text: "Calendar year" }, range: [1968, 2019] },
-                yaxis: { title: { text: "Persons killed" } },
-                yaxis2: { title: { text: "Per 10k vehicles" }, overlaying: "y", side: "right", showgrid: false },
+                yaxis: {
+                  title: { text: "Persons killed", font: { color: colors.tertiary } },
+                  tickfont: { color: colors.tertiary },
+                },
+                yaxis2: {
+                  title: { text: "Per 10k vehicles", font: { color: colors.secondary } },
+                  tickfont: { color: colors.secondary },
+                  overlaying: "y",
+                  side: "right",
+                  showgrid: false,
+                },
                 margin: { l: 56, r: 56, t: 52, b: 42 },
               }}
             />
@@ -325,7 +358,7 @@ export function TimePage() {
 
         <ChartCard
           title="Trend & Seasonal Breakdown (STL, 168 Months, Jan 2001–Dec 2014)"
-          finding={`Strong underlying trend (${stl.trend_strength}) and repeating seasonal cycle (${stl.seasonal_strength}).`}
+          finding={`Strong trend (${stl.trend_strength}) and repeating seasonal cycle (${stl.seasonal_strength}). Left axis: Observed & Trend; right axis: Seasonal swing (±).`}
           source={stl.source}
           years={stl.years}
           recordCount={stl.record_count}
@@ -366,8 +399,17 @@ export function TimePage() {
             layout={{
               legend: { orientation: "h", y: 1.16 },
               xaxis: { title: { text: "Month (Jan 2001–Dec 2014)" }, tickformat: "%b %Y" },
-              yaxis: { title: { text: "Observed & Trend" } },
-              yaxis2: { title: { text: "Seasonal (±)" }, overlaying: "y", side: "right", showgrid: false },
+              yaxis: {
+                title: { text: "Observed & Trend", font: { color: colors.crashes } },
+                tickfont: { color: colors.crashes },
+              },
+              yaxis2: {
+                title: { text: "Seasonal (±)", font: { color: colors.secondary } },
+                tickfont: { color: colors.secondary },
+                overlaying: "y",
+                side: "right",
+                showgrid: false,
+              },
               margin: { l: 56, r: 56, t: 32, b: 42 },
             }}
           />

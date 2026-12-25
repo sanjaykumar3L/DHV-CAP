@@ -22,8 +22,15 @@ import {
   formatFatalityBand,
   formatRoadType,
   formatStrikingObject,
+  formatVictimMode,
   getSemanticColors,
 } from "../utils/display";
+import {
+  buildChoroplethDetailRows,
+  buildClusterDetailRows,
+  formatClusterTooltipData,
+  getChoroplethStateName,
+} from "../utils/mapTooltips";
 
 interface MapPageProps {
   filters: PrimaryFilters;
@@ -44,34 +51,12 @@ const INDIA_BOUNDS: [[number, number], [number, number]] = [
   [98.0, 37.6],
 ];
 
-const DETAIL_LABELS: Record<string, string> = {
-  cluster_id: "Cluster #",
-  nearest_location: "Nearest area",
-  crashes: "Crashes",
-  total_killed: "Total killed",
-  total_injured: "Total injured",
-  centroid_lat: "Latitude",
-  centroid_lon: "Longitude",
-  states_in_cluster: "States",
-  proxy_locations_in_cluster: "Hospital/police locations",
-  state_name: "State / UT",
-  display_name: "State / UT",
-  note: "Note",
-};
-
 function escapeHtml(value: unknown): string {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-}
-
-function formatDetailKey(key: string): string {
-  if (DETAIL_LABELS[key]) return DETAIL_LABELS[key];
-  return key
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
 export function MapPage({ filters }: MapPageProps) {
@@ -338,18 +323,19 @@ export function MapPage({ filters }: MapPageProps) {
           source: "crashes",
           paint: {
             "heatmap-weight": 1,
-            "heatmap-intensity": 1.15,
-            "heatmap-radius": 18,
-            "heatmap-opacity": 0.84,
+            "heatmap-intensity": 0.45,
+            "heatmap-radius": 14,
+            "heatmap-opacity": 0.85,
             "heatmap-color": [
               "interpolate",
               ["linear"],
               ["heatmap-density"],
               0, "rgba(0,0,0,0)",
-              0.2, "#41b6c4",
-              0.5, "#e69f00",
-              0.8, "#d55e00",
-              1, "#991b1b",
+              0.2, "#99f6e4",
+              0.45, "#2dd4bf",
+              0.7, "#5b5091",
+              0.88, "#6d28d9",
+              1, "#701a75",
             ],
           },
         });
@@ -444,13 +430,14 @@ export function MapPage({ filters }: MapPageProps) {
       const f = e.features?.[0];
       if (!f?.properties) return;
       map.getCanvas().style.cursor = "pointer";
-      const p = f.properties as Record<string, unknown>;
+      const tip = formatClusterTooltipData(f.properties as Record<string, unknown>);
+      const locLine = tip.state ? `${tip.location}, ${tip.state}` : tip.location;
       popup
         .setLngLat(e.lngLat)
         .setHTML(
           wrapTip(
-            `<strong>Cluster #${escapeHtml(p.cluster_id)}</strong> (${escapeHtml(p.nearest_location ?? "")})<br>` +
-              `${escapeHtml(p.crashes)} crashes &middot; ${escapeHtml(p.total_killed)} killed`
+            `<strong>${escapeHtml(tip.title)}</strong> (${escapeHtml(locLine)})<br>` +
+              `${escapeHtml(tip.crashes)} crashes &middot; <strong>${escapeHtml(tip.killed)} killed</strong>`
           )
         )
         .addTo(map);
@@ -465,7 +452,7 @@ export function MapPage({ filters }: MapPageProps) {
       if (!f?.properties) return;
       map.getCanvas().style.cursor = "pointer";
       const p = f.properties as Record<string, unknown>;
-      const stateName = p.display_name ?? p.state_name ?? p.State ?? "State";
+      const stateName = getChoroplethStateName(p);
       const rawVal = p[activeField];
       const metricLabel =
         CHOROPLETH_METRICS.find((m) => m.id === chMetric)?.label ?? chMetric;
@@ -744,14 +731,27 @@ export function MapPage({ filters }: MapPageProps) {
                 </ul>
               )}
               {mode === "density" && (
-                <p className="mt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
-                  Teal (lower) → Amber → Dark red (higher) concentration of reported fatal crashes. Shaped by news coverage and city density.
-                </p>
+                <div className="mt-2 space-y-1">
+                  <div
+                    className="h-3 w-full rounded"
+                    style={{
+                      background:
+                        "linear-gradient(90deg, #99f6e4, #2dd4bf, #5b5091, #6d28d9, #701a75)",
+                    }}
+                  />
+                  <div className="flex justify-between text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    <span>Lower</span>
+                    <span>Higher</span>
+                  </div>
+                  <p className="pt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
+                    Reported crash concentration (scaled to current view), not confirmed risk hotspots. Shaped by news coverage and city density.
+                  </p>
+                </div>
               )}
               {mode === "clusters" && (
                 <p className="mt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
-                  Indigo circle size shows crashes grouped within {epsKm} km ({hotspots?.cluster_count ?? 0} city-level clusters;{" "}
-                  {hotspots?.excluded_mismatch_count ?? 0} large border mismatches left out).
+                  Indigo circle size shows reported crashes grouped within {epsKm} km ({hotspots?.cluster_count ?? 0} city-level clusters;{" "}
+                  {hotspots?.excluded_mismatch_count ?? 0} border mismatches &gt;25 km left out). Not confirmed road-risk hotspots.
                 </p>
               )}
               {mode === "choropleth" && (
@@ -808,9 +808,9 @@ export function MapPage({ filters }: MapPageProps) {
                     <dd className="inline">{selectedCrash.crash_type}</dd>
                   </div>
                   <div>
-                    <dt className="inline font-semibold">Vehicles: </dt>
+                    <dt className="inline font-semibold">Victim&apos;s mode / other: </dt>
                     <dd className="inline">
-                      {selectedCrash.vehicle_1} / {formatStrikingObject(selectedCrash.vehicle_object_2)}
+                      {formatVictimMode(selectedCrash.vehicle_1)} / {formatStrikingObject(selectedCrash.vehicle_object_2)}
                     </dd>
                   </div>
                   <div>
@@ -827,16 +827,20 @@ export function MapPage({ filters }: MapPageProps) {
                 </dl>
               ) : selectedState ? (
                 <dl className="mt-2 space-y-1">
-                  {Object.entries(selectedState)
-                    .slice(0, 8)
-                    .map(([k, v]) => (
-                      <div key={k}>
-                        <dt className="inline font-semibold">{formatDetailKey(k)}: </dt>
-                        <dd className="inline">
-                          {v === null || v === "" ? "Not available" : String(v)}
-                        </dd>
-                      </div>
-                    ))}
+                  {("cluster_id" in selectedState
+                    ? buildClusterDetailRows(selectedState)
+                    : buildChoroplethDetailRows(
+                        selectedState,
+                        CHOROPLETH_METRICS.find((m) => m.id === chMetric)?.label ?? chMetric,
+                        chYear,
+                        choropleth?.value_field ?? ""
+                      )
+                  ).map((row) => (
+                    <div key={row.label}>
+                      <dt className="inline font-semibold">{row.label}: </dt>
+                      <dd className="inline">{row.value}</dd>
+                    </div>
+                  ))}
                 </dl>
               ) : (
                 <p className="mt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>

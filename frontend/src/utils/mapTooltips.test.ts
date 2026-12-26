@@ -3,6 +3,7 @@ import {
   buildChoroplethDetailRows,
   buildClusterDetailRows,
   formatClusterTooltipData,
+  formatPolygonOverlapWarning,
   getChoroplethStateName,
 } from "./mapTooltips";
 
@@ -80,5 +81,28 @@ describe("Map tooltip and detail formatters", () => {
       "Not available"
     );
     expect(rows.find((r) => r.label === "Boundary note")?.value).toContain("counts only");
+  });
+
+  it("formats explicit polygon overlap warning for Yanam without claiming independent verification", () => {
+    expect(
+      formatPolygonOverlapWarning({
+        state: "Andhra Pradesh",
+        spatial_state: "Andhra Pradesh",
+        has_polygon_overlap: false,
+        overlapping_states: null,
+      })
+    ).toBeNull();
+
+    const msg = formatPolygonOverlapWarning({
+      state: "Andhra Pradesh",
+      spatial_state: "Andhra Pradesh",
+      has_polygon_overlap: true,
+      overlapping_states: "Andhra Pradesh, Puducherry",
+    });
+    expect(msg).not.toBeNull();
+    expect(msg).toContain("Andhra Pradesh");
+    expect(msg).toContain("Puducherry");
+    expect(msg).toContain("source-reported state");
+    expect(msg?.toLowerCase()).toContain("not independent geographic verification");
   });
 });

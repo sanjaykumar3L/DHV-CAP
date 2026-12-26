@@ -68,6 +68,16 @@ def test_crashes_geojson_endpoint():
     first = body["features"][0]
     assert first["geometry"]["type"] == "Point"
     assert "is_proxy_location" in first["properties"]
+    assert "has_polygon_overlap" in first["properties"]
+    assert "overlapping_states" in first["properties"]
+
+    ap_resp = client.get("/api/crashes?state=Andhra%20Pradesh&limit=500")
+    assert ap_resp.status_code == 200
+    yanam = next(f["properties"] for f in ap_resp.json()["features"] if f["properties"]["s_no"] == 213)
+    assert yanam["has_polygon_overlap"] is True
+    assert yanam["overlapping_states"] == "Andhra Pradesh, Puducherry"
+    assert yanam["state"] == "Andhra Pradesh"
+    assert yanam["spatial_state"] == "Andhra Pradesh"
 
 
 def test_distributions_endpoint_unfiltered_and_filtered():
@@ -172,7 +182,17 @@ def test_quality_and_export_endpoints():
     assert "text/csv" in exp_resp.headers["content-type"]
     assert "X-Record-Count" in exp_resp.headers
     assert int(exp_resp.headers["X-Record-Count"]) > 0
-    assert exp_resp.text.splitlines()[0].startswith("s_no,crash_date")
+    header = exp_resp.text.splitlines()[0]
+    assert header.startswith("s_no,crash_date")
+    assert ",has_polygon_overlap,overlapping_states," in header
+
+    import csv, io
+    ap_csv = client.get("/api/export?state=Andhra%20Pradesh")
+    assert ap_csv.status_code == 200
+    rows = list(csv.DictReader(io.StringIO(ap_csv.text)))
+    yanam_row = next(r for r in rows if r["s_no"] == "213")
+    assert yanam_row["has_polygon_overlap"] == "True"
+    assert yanam_row["overlapping_states"] == "Andhra Pradesh, Puducherry"
 
 
 def test_post_evaluation_writes_to_temp_csv(tmp_path: Path, monkeypatch):

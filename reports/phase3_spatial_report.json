@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-24T10:43:53.506426+00:00",
+  "generated_at_utc": "2026-12-26T17:30:48.177388+00:00",
   "phase": "Phase 3 - Spatial Integration",
   "crs": {
     "storage_crs": "EPSG:4326",
@@ -55,12 +55,153 @@
     "joined_within_polygon": 2894,
     "joined_nearest_fallback": 4,
     "max_nearest_fallback_distance_km": 0.29,
+    "polygon_overlap_count": 1,
     "stated_state_matches_spatial_state": 2881,
     "stated_state_mismatch_count": 17,
+    "strictly_outside_stated_state_polygon": 21,
     "original_state_overwritten": false,
     "spatial_crashes_in_ladakh": 2,
     "spatial_crashes_in_jammu_and_kashmir": 38
   },
+  "polygon_overlaps": [
+    {
+      "s_no": 213,
+      "stated_state": "Andhra Pradesh",
+      "assigned_spatial_state": "Andhra Pradesh",
+      "overlapping_states": [
+        "Andhra Pradesh",
+        "Puducherry"
+      ],
+      "location": "Yanam-Yedurlanka Bridge",
+      "latitude": 16.72627,
+      "longitude": 82.201943,
+      "killed": 4,
+      "resolution_rule": "Prefer stated state when it is among the overlapping polygons."
+    }
+  ],
+  "duplicate_group_distances": [
+    {
+      "group_id": 1,
+      "s_nos": [
+        51,
+        53
+      ],
+      "state": "Gujarat",
+      "location": "Botad",
+      "max_pair_distance_km": 3.21,
+      "flag_homonym_or_geocode_review": false
+    },
+    {
+      "group_id": 2,
+      "s_nos": [
+        268,
+        269
+      ],
+      "state": "Rajasthan",
+      "location": "Kishanganj",
+      "max_pair_distance_km": 0.38,
+      "flag_homonym_or_geocode_review": false
+    },
+    {
+      "group_id": 3,
+      "s_nos": [
+        1282,
+        1287
+      ],
+      "state": "Chhattisgarh",
+      "location": "Kotmi",
+      "max_pair_distance_km": 150.17,
+      "flag_homonym_or_geocode_review": true
+    },
+    {
+      "group_id": 4,
+      "s_nos": [
+        1312,
+        1331
+      ],
+      "state": "Andhra Pradesh",
+      "location": "Mallepalli",
+      "max_pair_distance_km": 0.14,
+      "flag_homonym_or_geocode_review": false
+    },
+    {
+      "group_id": 5,
+      "s_nos": [
+        1385,
+        1394
+      ],
+      "state": "Andhra Pradesh",
+      "location": "Kodumur",
+      "max_pair_distance_km": 0.2,
+      "flag_homonym_or_geocode_review": false
+    },
+    {
+      "group_id": 6,
+      "s_nos": [
+        1386,
+        1388
+      ],
+      "state": "Uttar Pradesh",
+      "location": "Tappe Sipah",
+      "max_pair_distance_km": 0.63,
+      "flag_homonym_or_geocode_review": false
+    },
+    {
+      "group_id": 7,
+      "s_nos": [
+        1938,
+        1945
+      ],
+      "state": "Maharashtra",
+      "location": "Malad",
+      "max_pair_distance_km": 210.92,
+      "flag_homonym_or_geocode_review": true
+    },
+    {
+      "group_id": 8,
+      "s_nos": [
+        2075,
+        2085
+      ],
+      "state": "Uttar Pradesh",
+      "location": "Bahraich",
+      "max_pair_distance_km": 1.3,
+      "flag_homonym_or_geocode_review": false
+    },
+    {
+      "group_id": 9,
+      "s_nos": [
+        2322,
+        2329
+      ],
+      "state": "Odisha",
+      "location": "Pungar",
+      "max_pair_distance_km": 0.01,
+      "flag_homonym_or_geocode_review": false
+    },
+    {
+      "group_id": 10,
+      "s_nos": [
+        2421,
+        2430
+      ],
+      "state": "Karnataka",
+      "location": "Baikampadi",
+      "max_pair_distance_km": 0.02,
+      "flag_homonym_or_geocode_review": false
+    },
+    {
+      "group_id": 11,
+      "s_nos": [
+        2456,
+        2462
+      ],
+      "state": "Uttar Pradesh",
+      "location": "Laxmanpur Block",
+      "max_pair_distance_km": 0.8,
+      "flag_homonym_or_geocode_review": false
+    }
+  ],
   "mismatch_pairs": [
     {
       "stated_state": "Punjab",

@@ -53,6 +53,23 @@ def test_news_crashes_cleaned_and_flagged():
     assert int(df["age_is_multi_value"].sum()) == 903
     assert int(df["gender"].isna().sum()) == 263
 
+    # Audit fixes: capitalization typo normalized, inverted article dates & diff-killed candidates flagged
+    assert "WIth Parked Vehicle" not in set(df["crash_type"].unique())
+    assert int((df["orig_crash_type"] == "WIth Parked Vehicle").sum()) == 1
+    assert int((df["crash_type"] == "With Parked Vehicle").sum()) == 153
+    assert int(df["is_article_before_crash"].sum()) == 2
+    assert set(df.loc[df["is_article_before_crash"], "s_no"].tolist()) == {1554, 1578}
+    assert int(df["is_same_day_loc_diff_killed"].sum()) == 4
+
+    # Phase 3 distance cross-reference present in Phase 2 quality reports
+    p2_json = json.loads((REPORTS_DIR / "phase2_quality_report.json").read_text(encoding="utf-8"))
+    xref = p2_json["datasets"]["news_crashes"]["possible_duplicate_distance_cross_ref"]
+    by_gid = {g["group_id"]: g for g in xref["flagged_groups"]}
+    assert by_gid[3]["location"] == "Kotmi" and by_gid[3]["max_pair_distance_km"] == 150.17
+    assert by_gid[7]["location"] == "Malad" and by_gid[7]["max_pair_distance_km"] == 210.92
+    p2_md = (REPORTS_DIR / "phase2_quality_report.md").read_text(encoding="utf-8")
+    assert "150.17 km" in p2_md and "210.92 km" in p2_md
+
 
 def test_ra2019_total_row_removed_and_nans_kept():
     df = pd.read_parquet(PROCESSED_DIR / "ra2019_state_rates_clean.parquet")

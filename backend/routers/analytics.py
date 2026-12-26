@@ -246,6 +246,13 @@ def get_crashes_geojson(
                 "state": str(r["state"]),
                 "spatial_state": str(r["spatial_state"]),
                 "spatial_state_match": bool(r["spatial_state_match"]),
+                "has_polygon_overlap": bool(r["has_polygon_overlap"]),
+                "overlapping_states": (
+                    str(r["overlapping_states"])
+                    if r["overlapping_states"] is not None
+                    and str(r["overlapping_states"]) not in ("nan", "<NA>", "None")
+                    else None
+                ),
                 "location": str(r["location"]),
                 "is_million_plus_city": bool(r["is_million_plus_city"]),
                 "road_type": str(r["road_type"]),
@@ -525,7 +532,7 @@ def export_filtered_csv(
     export_cols = [
         "s_no", "crash_date", "article_date", "crash_year", "crash_month",
         "crash_weekday", "day_type", "state", "orig_state", "spatial_state",
-        "spatial_state_match", "location", "million_plus_city",
+        "spatial_state_match", "has_polygon_overlap", "overlapping_states", "location", "million_plus_city",
         "is_million_plus_city", "latitude", "longitude", "road_type",
         "crash_type", "vehicle_1", "vehicle_object_2", "killed", "injured",
         "fatality_band", "age_raw", "gender", "is_2021_crash",

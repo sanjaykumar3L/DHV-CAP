@@ -36,7 +36,7 @@ def get_health() -> HealthResponse:
         )
     return HealthResponse(
         status="ok",
-        phase="Phase 0 & Phase 1 (Setup and Data Audit)",
+        phase="Complete Application (Phases 0-9 + Map & Audit Refinements)",
         raw_data_dir="data/raw",
         raw_files_found=files,
         raw_files_count=len(files),

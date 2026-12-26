@@ -113,3 +113,26 @@ export function buildChoroplethDetailRows(
 
   return rows;
 }
+
+export function formatPolygonOverlapWarning(crash: {
+  state: string;
+  spatial_state?: string;
+  has_polygon_overlap?: boolean;
+  overlapping_states?: string | null;
+}): string | null {
+  if (!crash.has_polygon_overlap) return null;
+  const rawStates = String(crash.overlapping_states ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const selected = crash.spatial_state || crash.state;
+  const candidatesText =
+    rawStates.length >= 2
+      ? `both ${rawStates.slice(0, -1).join(", ")} and ${rawStates[rawStates.length - 1]} polygons contain`
+      : "multiple state/UT polygons contain";
+  return (
+    `Polygon overlap: ${candidatesText} this point. ` +
+    `${selected} is selected using the source-reported state, not independent geographic verification.`
+  );
+}
+

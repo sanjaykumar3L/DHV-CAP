@@ -172,6 +172,14 @@ def clean_news_crashes(raw_dir: Path, out_dir: Path) -> dict[str, Any]:
         if int((orig_state == old).sum()) > 0
     }
 
+    # Standardize known capitalization typos while preserving raw values for auditability.
+    orig_crash_type = df["Crash Type"].astype("string")
+    crash_type_clean = orig_crash_type.replace({"WIth Parked Vehicle": "With Parked Vehicle"})
+    crash_type_changes = int((orig_crash_type != crash_type_clean).sum())
+
+    # Flag inverted chronology (Article Date < Crash Date) without dropping rows.
+    is_article_before_crash = (article_date < crash_date).fillna(False)
+
     # Split LatLong text into latitude / longitude.
     coords = df["LatLong"].apply(_parse_latlong)
     latitude = coords.apply(lambda pair: pair[0])
@@ -198,6 +206,7 @@ def clean_news_crashes(raw_dir: Path, out_dir: Path) -> dict[str, Any]:
             "s_no": pd.to_numeric(df["S. No."], errors="coerce").astype("Int64"),
             "crash_date": crash_date.dt.strftime("%Y-%m-%d"),
             "article_date": article_date.dt.strftime("%Y-%m-%d"),
+            "is_article_before_crash": is_article_before_crash.astype("bool"),
             "crash_year": crash_date.dt.year.astype("Int64"),
             "crash_month_num": crash_date.dt.month.astype("Int64"),
             "crash_month": derived_month.astype("string"),
@@ -227,7 +236,9 @@ def clean_news_crashes(raw_dir: Path, out_dir: Path) -> dict[str, Any]:
             "age_is_multi_value": (age_count_values > 1).astype("bool"),
             "gender": df["Gender"].astype("string"),
             "road_type": df["Road Type"].astype("string"),
-            "crash_type": df["Crash Type"].astype("string"),
+            "orig_crash_type": orig_crash_type,
+            "crash_type": crash_type_clean.astype("string"),
+            "crash_type_standardized": (orig_crash_type != crash_type_clean).fillna(False),
             "is_2021_crash": (crash_date.dt.year == 2021).fillna(False),
             "source_dataset": "News Crashes.xlsx",
         }
@@ -238,6 +249,10 @@ def clean_news_crashes(raw_dir: Path, out_dir: Path) -> dict[str, Any]:
     dup_key = ["crash_date", "state", "location", "killed"]
     dup_mask = clean_df.duplicated(subset=dup_key, keep=False)
     clean_df["is_possible_duplicate"] = dup_mask.astype("bool")
+
+    # Additional candidate flag: same (crash_date, state, location) with differing killed count.
+    dup3_mask = clean_df.duplicated(subset=["crash_date", "state", "location"], keep=False) & (~dup_mask)
+    clean_df["is_same_day_loc_diff_killed"] = dup3_mask.astype("bool")
 
     group_id_series = pd.Series(pd.NA, index=clean_df.index, dtype="Int64")
     extra_flag = pd.Series(False, index=clean_df.index, dtype="bool")
@@ -310,6 +325,30 @@ def clean_news_crashes(raw_dir: Path, out_dir: Path) -> dict[str, Any]:
             "coords_parsed": int((clean_df["latitude"].notna() & clean_df["longitude"].notna()).sum()),
             "coords_within_india_bbox": int(clean_df["within_india_bbox"].sum()),
             "flagged_2021_crashes": int(clean_df["is_2021_crash"].sum()),
+            "crash_type_capitalization_fixes": crash_type_changes,
+            "inverted_article_dates": [
+                {
+                    "s_no": int(r["s_no"]),
+                    "crash_date": str(r["crash_date"]),
+                    "article_date": str(r["article_date"]),
+                    "state": str(r["state"]),
+                    "location": str(r["location"]),
+                }
+                for _, r in clean_df.loc[clean_df["is_article_before_crash"]].sort_values("s_no").iterrows()
+            ],
+            "same_day_loc_diff_killed_rows": [
+                {
+                    "s_no": int(r["s_no"]),
+                    "crash_date": str(r["crash_date"]),
+                    "state": str(r["state"]),
+                    "location": str(r["location"]),
+                    "killed": int(r["killed"]),
+                    "injured": int(r["injured"]),
+                    "road_type": str(r["road_type"]),
+                    "crash_type": str(r["crash_type"]),
+                }
+                for _, r in clean_df.loc[clean_df["is_same_day_loc_diff_killed"]].sort_values(["crash_date", "location", "s_no"]).iterrows()
+            ],
             "possible_duplicate_groups": len(dup_groups),
             "possible_duplicate_rows": int(clean_df["is_possible_duplicate"].sum()),
             "possible_duplicate_extra_rows": int(clean_df["duplicate_is_extra"].sum()),
@@ -327,12 +366,29 @@ def clean_news_crashes(raw_dir: Path, out_dir: Path) -> dict[str, Any]:
             },
         },
         "duplicate_groups": dup_groups,
+        "possible_duplicate_distance_cross_ref": {
+            "source_report": "reports/phase3_spatial_report.json",
+            "threshold_km": 25.0,
+            "note": (
+                "Two exact-key possible duplicate groups have large intra-group coordinate separation "
+                "(> 25 km) in Phase 3 EPSG:7755 distance checks; retained as flagged possible duplicates "
+                "(not confirmed duplicates and not removed)."
+            ),
+            "flagged_groups": [
+                {"group_id": 3, "s_nos": [1282, 1287], "state": "Chhattisgarh", "location": "Kotmi", "max_pair_distance_km": 150.17},
+                {"group_id": 7, "s_nos": [1938, 1945], "state": "Maharashtra", "location": "Malad", "max_pair_distance_km": 210.92},
+            ],
+        },
         "notes": [
             "All crashes are fatal; fatality_band (1, 2-3, 4+) measures crash magnitude, not severity class.",
-            "Coordinate precision is not verified.",
+            "Coordinate precision is not verified (raw LatLong strings contain 10-14 decimal places typical of pin-drop geocoding, not GPS surveys).",
             "2021-dated crashes (10 rows, 2021-12-30 and 2021-12-31) are flagged and retained.",
+            "Capitalization typo 'WIth Parked Vehicle' (s_no=2665) standardized to 'With Parked Vehicle' with orig_crash_type retained.",
+            "2 rows with Article Date < Crash Date (s_no=1554, 1578) are flagged (is_article_before_crash=True) and retained.",
+            "4 rows matching (crash_date, state, location) with differing killed counts (s_no=1604, 1605, 1883, 1884) are flagged for review.",
+            "Phase 3 coordinate-distance cross-reference: possible duplicate groups > 25 km apart — Group 3 (Kotmi, s_no=[1282, 1287]): 150.17 km; Group 7 (Malad, s_no=[1938, 1945]): 210.92 km. Neither is treated as a confirmed duplicate; flags and rows are unchanged.",
             "Near-duplicate spellings observed outside exact-key matching (e.g., Godari/Ghodari and Semartal/Seemartal) are NOT auto-merged.",
-            "State 'Jammu' was standardized to 'Jammu and Kashmir'; note that a few locations in that label (e.g., Kiari, Sasoma) may require regional verification during spatial integration in Phase 3.",
+            "State 'Jammu' was standardized to 'Jammu and Kashmir'; note that a few locations in that label (e.g., Kiari, Sasoma) are in Ladakh after the 2019 boundary change.",
         ],
     }
 
@@ -620,8 +676,10 @@ def run_cleaning(
             "data3_and_month2_yearly_totals_match": data3_month2_totals_match,
             "note": (
                 "data3 and month2 remain separate tables; their totals match each other "
-                "for 2001-2014 but are lower than Road_Accidents_India.xls in some years "
-                "(e.g., 2001: 323,720 vs 405,637). Never merge rows across sources."
+                "for 2001-2014 but are systematically lower than Road_Accidents_India.xls in all 14 years "
+                "(e.g., 2001: 323,720 vs 405,637, +20.19%; 2014: 450,898 vs 489,400, +7.87%). "
+                "Original upstream publication URLs/definitions are unverified in this repository, so "
+                "this divergence cannot be definitively attributed — never merge or compare them directly."
             ),
         },
     }
@@ -676,6 +734,8 @@ def format_markdown_report(report: dict[str, Any]) -> str:
         f"| Crashes | {wd['crashes']:,} | {wod['crashes']:,} | -{diff['crashes']:,} |",
         f"| Total killed | {wd['total_killed']:,} | {wod['total_killed']:,} | -{diff['total_killed']:,} |",
         f"| Total injured | {wd['total_injured']:,} | {wod['total_injured']:,} | -{diff['total_injured']:,} |",
+        "",
+        "Phase 3 coordinate-distance cross-reference: two exact-key possible duplicate groups have > 25 km separation (`Group 3`, `Kotmi`, `s_no=[1282, 1287]`: `150.17 km`; `Group 7`, `Malad`, `s_no=[1938, 1945]`: `210.92 km`). Retained as flagged possible duplicates (not confirmed duplicates); flags and rows are unchanged.",
         "",
         "**By Crash Year:**",
         "",

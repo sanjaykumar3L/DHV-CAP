@@ -566,7 +566,10 @@ def get_evaluation_pairs() -> dict[str, Any]:
 @router.post("/evaluation", response_model=EvaluationResponse)
 def post_evaluation(payload: EvaluationSubmission) -> EvaluationResponse:
     """Save one validated participant evaluation response locally (no mock data)."""
-    saved_row, total = store.save_evaluation(payload.model_dump())
+    try:
+        saved_row, total = store.save_evaluation(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return EvaluationResponse(
         status="saved",
         saved_to="data/processed/evaluations.csv",

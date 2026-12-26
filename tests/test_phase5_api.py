@@ -197,9 +197,45 @@ def test_post_evaluation_writes_to_temp_csv(tmp_path: Path, monkeypatch):
     assert resp.json()["total_responses"] == 1
     assert temp_csv.is_file()
 
-    # Invalid design_variant -> 422
-    bad = {**payload, "design_variant": "C"}
-    assert client.post("/api/evaluation", json=bad).status_code == 422
+    # Duplicate (session_id, task_id, design_variant) -> 409, no extra row written
+    dup_resp = client.post("/api/evaluation", json=payload)
+    assert dup_resp.status_code == 409
+    assert len(temp_csv.read_text(encoding="utf-8").splitlines()) == 2
+
+    # Different design_variant in same session/task -> allowed (200)
+    resp_b = client.post(
+        "/api/evaluation",
+        json={**payload, "design_variant": "B", "presentation_order": 2, "response_value": "SH"},
+    )
+    assert resp_b.status_code == 200
+    assert resp_b.json()["total_responses"] == 2
+
+    # Invalid payloads -> 422
+    for bad in [
+        {**payload, "design_variant": "C"},
+        {**payload, "elapsed_ms": -5},
+        {**payload, "confidence_rating": 6},
+        {**payload, "response_value": ""},
+        {**payload, "notes": "x" * 501},
+    ]:
+        assert client.post("/api/evaluation", json=bad).status_code == 422
+
+    # Simulate application restart with fresh DataStore and FastAPI instance
+    import backend.routers.analytics as analytics_module
+    from backend.main import create_app
+    from fastapi.testclient import TestClient
+
+    restarted_store = ds_module.DataStore()
+    monkeypatch.setattr(ds_module, "store", restarted_store)
+    monkeypatch.setattr(analytics_module, "store", restarted_store)
+
+    restarted_client = TestClient(create_app())
+    export_resp = restarted_client.get("/api/evaluation/export")
+    assert export_resp.status_code == 200
+    assert export_resp.headers["X-Record-Count"] == "2"
+    lines = export_resp.text.splitlines()
+    assert len(lines) == 3  # header + 2 persisted rows
+    assert restarted_client.post("/api/evaluation", json=payload).status_code == 409
 
 
 def test_evaluation_export_header_only_when_missing(tmp_path: Path, monkeypatch):

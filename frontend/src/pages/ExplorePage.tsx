@@ -34,27 +34,34 @@ const VARIABLES: VariableSpec[] = [
 
 type ChartType = "bar" | "histogram" | "box" | "grouped_bar" | "heatmap" | "scatter";
 
+const PRESETS: Array<{ label: string; x: string; y: string; chart: ChartType }> = [
+  { label: "Road × Fatality", x: "road_type", y: "fatality_band", chart: "grouped_bar" },
+  { label: "Mode × Killed", x: "vehicle_1", y: "killed", chart: "box" },
+  { label: "Crash × Weekday", x: "crash_type", y: "crash_weekday", chart: "heatmap" },
+  { label: "Killed vs Injured", x: "killed", y: "injured", chart: "scatter" },
+];
+
 function getSuitableCharts(x: VariableSpec, y: VariableSpec | null): Array<{ id: ChartType; label: string; why: string }> {
   if (!y) {
     return x.type === "categorical"
-      ? [{ id: "bar", label: "Bar chart", why: "Best for comparing discrete category counts using aligned position." }]
+      ? [{ id: "bar", label: "Bar chart", why: "Best for discrete counts on a shared baseline." }]
       : [
-          { id: "histogram", label: "Histogram", why: "Shows distribution shape and skew of a single numeric variable." },
-          { id: "box", label: "Box plot", why: "Highlights median, spread, and extreme outliers compactly." },
+          { id: "histogram", label: "Histogram", why: "Shows distribution shape and skew." },
+          { id: "box", label: "Box plot", why: "Highlights median, spread, and outliers." },
         ];
   }
   if (x.type === "categorical" && y.type === "categorical") {
     return [
-      { id: "grouped_bar", label: "Grouped bar chart", why: "Compares counts across two categorical variables on a shared baseline." },
-      { id: "heatmap", label: "Contingency heatmap", why: "Reveals joint density patterns across many category combinations." },
+      { id: "grouped_bar", label: "Grouped bar chart", why: "Compares counts across two categories on a shared baseline." },
+      { id: "heatmap", label: "Contingency heatmap", why: "Shows joint density across category pairs." },
     ];
   }
   if (x.type === "numeric" && y.type === "numeric") {
-    return [{ id: "scatter", label: "Scatter plot", why: "Standard perceptual encoding for two quantitative variables." }];
+    return [{ id: "scatter", label: "Scatter plot", why: "Encodes two quantitative values with aligned position." }];
   }
   return [
-    { id: "box", label: "Box plot by category", why: "Compares numeric distribution, medians, and spread across groups." },
-    { id: "bar", label: "Median bar chart", why: "Quickly compares typical numeric values per group (note: hides spread)." },
+    { id: "box", label: "Box plot by category", why: "Compares medians, spread, and outliers per group." },
+    { id: "bar", label: "Median bar chart", why: "Quick group comparison (note: hides spread)." },
   ];
 }
 
@@ -254,7 +261,6 @@ export function ExplorePage({ filters }: ExplorePageProps) {
       };
     }
 
-    // 1 categorical + 1 numeric
     const catSpec = xSpec.type === "categorical" ? xSpec : ySpec;
     const numSpec = xSpec.type === "numeric" ? xSpec : ySpec;
     const cats = topCats(catSpec.id, 8);
@@ -293,47 +299,82 @@ export function ExplorePage({ filters }: ExplorePageProps) {
   }, [rows, xSpec, ySpec, chartType, palette, colors]);
 
   const selectStyle = {
-    backgroundColor: "var(--surface)",
+    backgroundColor: "var(--surface-subtle)",
     borderColor: "var(--border-color)",
     color: "var(--text-primary)",
   };
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-lg border p-4" style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)" }}>
+    <div className="space-y-3.5">
+      <section className="analytics-card p-3.5">
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
+          <span className="me-1 text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
+            Quick views:
+          </span>
+          {PRESETS.map((p) => {
+            const active = xId === p.x && yId === p.y && chartType === p.chart;
+            return (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => {
+                  setXId(p.x);
+                  setYId(p.y);
+                  setChartType(p.chart);
+                }}
+                className="rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors"
+                style={{
+                  borderColor: active ? "var(--accent)" : "var(--border-color)",
+                  backgroundColor: active ? "var(--accent-soft)" : "var(--surface-subtle)",
+                  color: active ? "var(--accent)" : "var(--text-primary)",
+                }}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <label className="flex flex-col gap-1 text-xs">
+          <label className="flex flex-col gap-1 text-[11px] font-medium">
             <span style={{ color: "var(--text-muted)" }}>Variable 1 (X / Primary)</span>
-            <select value={xId} onChange={(e) => setXId(e.target.value)} className="rounded border px-2 py-1.5 text-sm" style={selectStyle}>
+            <select value={xId} onChange={(e) => setXId(e.target.value)} className="h-9 rounded-lg border px-2.5 text-xs font-medium" style={selectStyle}>
               {VARIABLES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-xs">
+          <label className="flex flex-col gap-1 text-[11px] font-medium">
             <span style={{ color: "var(--text-muted)" }}>Variable 2 (Optional)</span>
-            <select value={yId} onChange={(e) => setYId(e.target.value)} className="rounded border px-2 py-1.5 text-sm" style={selectStyle}>
+            <select value={yId} onChange={(e) => setYId(e.target.value)} className="h-9 rounded-lg border px-2.5 text-xs font-medium" style={selectStyle}>
               <option value="">None (single variable)</option>
               {VARIABLES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-xs">
+          <label className="flex flex-col gap-1 text-[11px] font-medium">
             <span style={{ color: "var(--text-muted)" }}>Suitable chart type</span>
-            <select value={chartType} onChange={(e) => setChartType(e.target.value as ChartType)} className="rounded border px-2 py-1.5 text-sm" style={selectStyle}>
+            <select value={chartType} onChange={(e) => setChartType(e.target.value as ChartType)} className="h-9 rounded-lg border px-2.5 text-xs font-medium" style={selectStyle}>
               {suitable.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
           </label>
         </div>
-        <p className="mt-2 text-xs" style={{ color: "var(--text-muted)" }}>
-          <strong>Why this chart is offered (CO1/CO4):</strong> {activeChartSpec.why} Unsuitable encodings (e.g., pie charts for many categories or line charts on unordered groups) are withheld.
+        <p className="mt-2.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+          <strong style={{ color: "var(--text-primary)" }}>Encoding note:</strong> {activeChartSpec.why}
         </p>
       </section>
 
       {loading ? (
-        <section className="rounded-lg border p-8 text-center text-sm" style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)", color: "var(--text-muted)" }}>
-          Loading filtered primary records...
+        <section className="analytics-card p-8 text-center text-sm" style={{ color: "var(--text-muted)" }}>
+          Loading filtered primary records…
         </section>
       ) : (
-        <ChartCard title={`${activeChartSpec.label}: ${xSpec.label}${ySpec ? ` × ${ySpec.label}` : ""}`} finding={finding} source={meta.source} years={meta.years} recordCount={meta.count}>
-          <PlotlyChart ariaLabel="Custom exploratory visualization" height={340} data={traces} layout={layout} />
+        <ChartCard
+          title={`${activeChartSpec.label}: ${xSpec.label}${ySpec ? ` × ${ySpec.label}` : ""}`}
+          finding={finding}
+          source={meta.source}
+          years={meta.years}
+          recordCount={meta.count}
+          tag="Interactive"
+        >
+          <PlotlyChart ariaLabel="Custom exploratory visualization" height={370} data={traces} layout={layout} />
         </ChartCard>
       )}
     </div>

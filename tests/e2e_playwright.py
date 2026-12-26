@@ -105,8 +105,13 @@ def main() -> int:
         # 1. Visit all 7 pages
         for page_id, label in PAGES:
             url = f"{args.base_url}/" if page_id == "overview" else f"{args.base_url}/?page={page_id}"
-            page.goto(url, wait_until="networkidle")
-            page.wait_for_timeout(1000)
+            page.goto(url, wait_until="domcontentloaded")
+            page.wait_for_selector("main h2")
+            if page_id == "map":
+                page.wait_for_selector("main aside >> text=Zoom ")
+                page.wait_for_timeout(2000)
+            else:
+                page.wait_for_timeout(1000)
             heading = page.locator("main h2").first.inner_text().strip()
             assert heading == label, f"Expected heading {label!r}, got {heading!r}"
             if out_dir and page_id in {"overview", "evaluation-lab"}:
@@ -115,8 +120,9 @@ def main() -> int:
             print(f"[OK] Page rendered: {label}")
 
         # 2. Check filter + URL sync + empty state
-        page.goto(f"{args.base_url}/?state=Maharashtra", wait_until="networkidle")
-        page.wait_for_timeout(800)
+        page.goto(f"{args.base_url}/?state=Maharashtra", wait_until="domcontentloaded")
+        page.wait_for_selector("main h2")
+        page.wait_for_timeout(1200)
         assert "state=Maharashtra" in page.url, "Filter must remain synced in URL"
         body_text = page.locator("main").inner_text()
         assert "Maharashtra" in body_text or "2,898" not in body_text
@@ -124,9 +130,10 @@ def main() -> int:
 
         page.goto(
             f"{args.base_url}/?state=Lakshadweep&road_type=NH&fatality_band=4%2B",
-            wait_until="networkidle",
+            wait_until="domcontentloaded",
         )
-        page.wait_for_timeout(800)
+        page.wait_for_selector("main h2")
+        page.wait_for_timeout(1200)
         empty_text = page.locator("main").inner_text().lower()
         assert "no crash" in empty_text or "no matching" in empty_text or "0" in empty_text, (
             "Impossible filter should show a clean empty state"
@@ -134,7 +141,7 @@ def main() -> int:
         print("[OK] Empty filter state verified")
 
         # 3. Verify Evaluation Lab intro hides categories, states, and gap percentages
-        page.goto(f"{args.base_url}/?page=evaluation-lab", wait_until="networkidle")
+        page.goto(f"{args.base_url}/?page=evaluation-lab", wait_until="domcontentloaded")
         page.wait_for_selector("text=Timed Paired-Design Study")
         intro_text = page.locator("main").inner_text()
         for term in FORBIDDEN_INTRO_TERMS:

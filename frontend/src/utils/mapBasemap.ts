@@ -425,32 +425,176 @@ export function computeSearchZoom(place: SearchPlace): number {
   return 15.2;
 }
 
-/** Merge local state/dataset matches with live geocoded matches, removing near-duplicates. */
+function tokenizePlaceText(text: string): string[] {
+  return normalizeIndiaHighwayQuery(text)
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/** Universal place-type relevance priority (zero city-specific hardcoding). */
+function placeTypePriority(place: SearchPlace): number {
+  const t = (place.placeType ?? "").toLowerCase();
+  if (place.kind === "state" || t === "state" || t === "union_territory") return 50;
+  if (t === "city" || t === "municipality" || t === "town") return 46;
+  if (t.includes("district") || t === "county" || t === "state_district") return 42;
+  if (
+    t === "monument" ||
+    t === "historic" ||
+    t === "attraction" ||
+    t === "landmark" ||
+    t === "tourism" ||
+    t === "beach" ||
+    t === "park" ||
+    t === "museum" ||
+    t === "temple" ||
+    t === "aerodrome" ||
+    t === "airport" ||
+    t === "station" ||
+    t === "railway" ||
+    t === "university" ||
+    t === "hospital"
+  ) {
+    return 40;
+  }
+  if (
+    t === "motorway" ||
+    t === "trunk" ||
+    t === "primary" ||
+    t === "secondary" ||
+    t === "road" ||
+    t === "highway"
+  ) {
+    return 38;
+  }
+  if (
+    t === "suburb" ||
+    t === "neighbourhood" ||
+    t === "quarter" ||
+    t === "locality" ||
+    t === "village"
+  ) {
+    return 30;
+  }
+  if (t === "administrative" || t === "region" || t === "boundary") return 22;
+  return 15;
+}
+
+/**
+ * Score a local or geocoded search candidate against a user query.
+ * Tier order:
+ *   5000+: Exact location-name match
+ *   4000+: Exact location-name match with matching geographic context
+ *   3000+: Strong partial location-name match (whole-word, prefix, or multi-token)
+ *   2000+: Relevant state, district, city, town, or landmark partial/context match
+ *   1000+: Other substring matches (e.g. mid-word substring or subtitle-only)
+ */
+export function scoreSearchPlace(place: SearchPlace, query: string): number {
+  const qTokens = tokenizePlaceText(query);
+  if (qTokens.length === 0) return 0;
+
+  const qNorm = qTokens.join(" ");
+  const labelTokens = tokenizePlaceText(place.label);
+  const subtitleTokens = tokenizePlaceText(place.subtitle);
+  const labelNorm = labelTokens.join(" ");
+  const subtitleNorm = subtitleTokens.join(" ");
+  const labelTokenSet = new Set(labelTokens);
+  const combinedTokenSet = new Set([...labelTokens, ...subtitleTokens]);
+
+  const typeScore = placeTypePriority(place);
+  const hasSpecificContext =
+    subtitleTokens.length > 0 &&
+    subtitleNorm !== "india" &&
+    subtitleNorm !== "reported crash area";
+  const contextBonus = hasSpecificContext ? 12 : 0;
+  // Tiny crash-count tie-breaker only (max 2.5): never overrides relevance tier or place type.
+  const crashTieBreaker = Math.min(Math.max(place.crashes, 0), 50) * 0.05;
+  const tail = typeScore + contextBonus + crashTieBreaker;
+
+  // Tier 1: Exact location-name match (e.g. "Leh" === "Leh", "New Delhi" === "New Delhi").
+  if (labelNorm === qNorm) {
+    return 5000 + tail;
+  }
+
+  const allQueryTokensInCombined = qTokens.every((t) => combinedTokenSet.has(t));
+  const labelFullyInQuery =
+    labelTokens.length > 0 && labelTokens.every((t) => qTokens.includes(t));
+
+  // Tier 2: Exact location-name match with geographic context (e.g. "Leh, Ladakh", "NH 44 Nagpur").
+  if (qTokens.length >= 2 && allQueryTokensInCombined && labelFullyInQuery) {
+    const startsWithLabel = qNorm.startsWith(labelNorm);
+    const contextMatches = qTokens.filter((t) => !labelTokenSet.has(t) && subtitleTokens.includes(t)).length;
+    return 4000 + (startsWithLabel ? 40 : 0) + Math.min(contextMatches, 4) * 10 + tail;
+  }
+
+  const allQueryTokensInLabel = qTokens.every((t) => labelTokenSet.has(t));
+  const labelStartsWithQuery = labelNorm.startsWith(qNorm);
+  const labelHasWordPrefix = labelTokens.some((lt) => lt.startsWith(qTokens[0]));
+  const anyQueryTokenInLabel = qTokens.some((t) => labelTokenSet.has(t));
+
+  // Tier 3: Strong partial location-name match.
+  if (allQueryTokensInLabel || labelStartsWithQuery || (allQueryTokensInCombined && anyQueryTokenInLabel)) {
+    let strength = 0;
+    if (allQueryTokensInLabel) strength += 120;
+    if (labelStartsWithQuery) strength += 80;
+    else if (labelHasWordPrefix && anyQueryTokenInLabel) strength += 40;
+    if (allQueryTokensInCombined) strength += 20;
+    return 3000 + strength + tail;
+  }
+
+  const labelSubstring = labelNorm.includes(qNorm) || qTokens.some((t) => labelNorm.includes(t));
+  const subtitleSubstring =
+    subtitleNorm.includes(qNorm) || qTokens.some((t) => subtitleNorm.includes(t));
+
+  // Tier 4: Relevant district, city, town, state, or landmark partial/context match.
+  if ((labelSubstring || subtitleSubstring) && typeScore >= 40) {
+    return 2000 + (labelSubstring ? 60 : 20) + tail;
+  }
+
+  // Tier 5: Other substring matches (e.g. "Piplehda" containing "leh").
+  if (labelSubstring) {
+    return 1000 + 50 + tail;
+  }
+  if (subtitleSubstring) {
+    return 1000 + tail;
+  }
+  return 0;
+}
+
+/**
+ * Merge and rank local state/dataset matches with live geocoded matches together
+ * by universal relevance score, removing near-duplicates while keeping the best match.
+ */
 export function mergeSearchResults(
   local: SearchPlace[],
   remote: SearchPlace[],
-  maxTotal = 8
+  maxTotal = 8,
+  query = ""
 ): SearchPlace[] {
+  const hasQuery = tokenizePlaceText(query).length > 0;
+  const combined = [...local, ...remote];
+
+  const ordered = hasQuery
+    ? combined
+        .map((place, index) => ({
+          place,
+          index,
+          score: scoreSearchPlace(place, query),
+        }))
+        .sort((a, b) => b.score - a.score || a.index - b.index)
+        .map((entry) => entry.place)
+    : combined;
+
   const merged: SearchPlace[] = [];
   const seenKeys = new Set<string>();
-  const pushIfUnique = (p: SearchPlace) => {
+  for (const p of ordered) {
+    if (merged.length >= maxTotal) break;
     const key = `${p.label.trim().toLowerCase()}|${Math.round(p.lon * 10)}|${Math.round(p.lat * 10)}`;
-    if (seenKeys.has(key)) return;
+    if (seenKeys.has(key)) continue;
     seenKeys.add(key);
     merged.push(p);
-  };
-  for (const p of local.slice(0, 4)) pushIfUnique(p);
-  for (const p of remote) {
-    if (merged.length >= maxTotal) break;
-    pushIfUnique(p);
   }
-  if (merged.length < maxTotal) {
-    for (const p of local.slice(4)) {
-      if (merged.length >= maxTotal) break;
-      pushIfUnique(p);
-    }
-  }
-  return merged.slice(0, maxTotal);
+  return merged;
 }
 
 export function buildOpenStreetMapUrl(lat: number, lon: number, zoom = 15): string {

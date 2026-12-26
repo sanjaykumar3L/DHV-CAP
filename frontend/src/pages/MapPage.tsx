@@ -43,6 +43,7 @@ import {
   formatApproxCoords,
   getBasemapConfig,
   mergeSearchResults,
+  scoreSearchPlace,
   OFFLINE_ATTRIBUTION,
   sanitizeVectorStyleBoundaries,
   type BasemapId,
@@ -681,12 +682,15 @@ export function MapPage({ filters, onFilterState }: MapPageProps) {
       .filter(
         (p) => p.label.toLowerCase().includes(q) || p.subtitle.toLowerCase().includes(q)
       )
-      .slice(0, 6);
+      .map((p, index) => ({ p, index, score: scoreSearchPlace(p, q) }))
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .slice(0, 6)
+      .map((entry) => entry.p);
   }, [placeIndex, searchQuery]);
 
   const searchSuggestions = useMemo(
-    () => mergeSearchResults(localSuggestions, remoteResults, 8),
-    [localSuggestions, remoteResults]
+    () => mergeSearchResults(localSuggestions, remoteResults, 8, searchQuery),
+    [localSuggestions, remoteResults, searchQuery]
   );
 
   // Abort any in-flight geocoding lookup on unmount (never auto-search on typing).

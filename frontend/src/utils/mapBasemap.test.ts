@@ -14,6 +14,7 @@ import {
   normalizeIndiaHighwayQuery,
   parseNominatimResults,
   sanitizeVectorStyleBoundaries,
+  scoreSearchPlace,
   shortenSourceLabel,
 } from "./mapBasemap";
 
@@ -195,6 +196,217 @@ describe("Basemap and interactive map helpers", () => {
         crashes: 0,
       })
     ).toBe(13.5);
+  });
+
+  it("ranks exact and context-matched locations ahead of unrelated local substrings", () => {
+    const localLeh = [
+      {
+        id: "loc:lehra|punjab",
+        label: "Lehra",
+        subtitle: "Punjab",
+        kind: "location" as const,
+        placeType: "locality",
+        lon: 75.85,
+        lat: 30.71,
+        crashes: 1,
+      },
+      {
+        id: "loc:piplehda|uttar pradesh",
+        label: "Piplehda",
+        subtitle: "Uttar Pradesh",
+        kind: "location" as const,
+        placeType: "locality",
+        lon: 77.65,
+        lat: 29.01,
+        crashes: 1,
+      },
+    ];
+    const remoteLeh = [
+      {
+        id: "geo:leh-admin",
+        label: "Leh",
+        subtitle: "India",
+        kind: "geocoded" as const,
+        placeType: "administrative",
+        lon: 77.6,
+        lat: 34.15,
+        crashes: 0,
+      },
+      {
+        id: "geo:leh-city",
+        label: "Leh",
+        subtitle: "Leh district, Ladakh, 194101",
+        kind: "geocoded" as const,
+        placeType: "city",
+        lon: 77.5771,
+        lat: 34.1526,
+        crashes: 0,
+      },
+    ];
+
+    const rankedLeh = mergeSearchResults(localLeh, remoteLeh, 8, "Leh");
+    // City with specific Ladakh context deduplicates with admin Leh at same rounded grid cell and ranks #1.
+    expect(rankedLeh[0].label).toBe("Leh");
+    expect(rankedLeh[0].subtitle).toContain("Ladakh");
+    expect(rankedLeh[1].label).toBe("Lehra");
+    expect(rankedLeh[2].label).toBe("Piplehda");
+
+    // Verify tier ordering directly: exact > exact-with-context > prefix > substring.
+    const exactLeh = remoteLeh[1];
+    expect(scoreSearchPlace(exactLeh, "Leh")).toBeGreaterThan(scoreSearchPlace(remoteLeh[0], "Leh"));
+    expect(scoreSearchPlace(remoteLeh[0], "Leh")).toBeGreaterThan(scoreSearchPlace(localLeh[0], "Leh"));
+    expect(scoreSearchPlace(localLeh[0], "Leh")).toBeGreaterThan(scoreSearchPlace(localLeh[1], "Leh"));
+    expect(scoreSearchPlace(exactLeh, "Leh, Ladakh")).toBeGreaterThan(
+      scoreSearchPlace(localLeh[0], "Leh, Ladakh")
+    );
+  });
+
+  it("ranks remote exact cities and normalized highways ahead of high-crash partial locals", () => {
+    const localMumbai = [
+      {
+        id: "loc:mumbai naka",
+        label: "Mumbai Naka",
+        subtitle: "Maharashtra",
+        kind: "location" as const,
+        placeType: "locality",
+        lon: 73.78,
+        lat: 19.98,
+        crashes: 4,
+      },
+      {
+        id: "loc:mumbai-agra",
+        label: "Mumbai-Agra Highway",
+        subtitle: "Maharashtra",
+        kind: "location" as const,
+        placeType: "locality",
+        lon: 74.0,
+        lat: 20.1,
+        crashes: 2,
+      },
+    ];
+    const remoteMumbai = [
+      {
+        id: "geo:mumbai",
+        label: "Mumbai",
+        subtitle: "Mumbai Suburban District, Maharashtra, India",
+        kind: "geocoded" as const,
+        placeType: "city",
+        lon: 72.8777,
+        lat: 19.076,
+        crashes: 0,
+      },
+    ];
+    const rankedMumbai = mergeSearchResults(localMumbai, remoteMumbai, 8, "Mumbai");
+    expect(rankedMumbai[0].label).toBe("Mumbai");
+    expect(rankedMumbai[1].label).toBe("Mumbai Naka");
+
+    const localChennai = [
+      {
+        id: "loc:trichy-chennai",
+        label: "Trichy-Chennai Highway",
+        subtitle: "Tamil Nadu",
+        kind: "location" as const,
+        placeType: "locality",
+        lon: 79.8,
+        lat: 12.5,
+        crashes: 1,
+      },
+    ];
+    const remoteChennai = [
+      {
+        id: "geo:chennai",
+        label: "Chennai",
+        subtitle: "Chennai District, Tamil Nadu, India",
+        kind: "geocoded" as const,
+        placeType: "city",
+        lon: 80.2707,
+        lat: 13.0827,
+        crashes: 0,
+      },
+    ];
+    expect(mergeSearchResults(localChennai, remoteChennai, 8, "Chennai")[0].label).toBe("Chennai");
+
+    const nhCandidates = [
+      {
+        id: "geo:nagpur-city",
+        label: "Nagpur",
+        subtitle: "Maharashtra, India",
+        kind: "geocoded" as const,
+        placeType: "city",
+        lon: 79.0882,
+        lat: 21.1458,
+        crashes: 0,
+      },
+      {
+        id: "geo:nh44",
+        label: "NH44",
+        subtitle: "Gumgaon, Nagpur Rural Taluka, Nagpur",
+        kind: "geocoded" as const,
+        placeType: "trunk",
+        lon: 79.05,
+        lat: 21.04,
+        crashes: 0,
+      },
+    ];
+    expect(mergeSearchResults([], nhCandidates, 8, "NH 44 Nagpur")[0].label).toBe("NH44");
+
+    const mysuruCandidates = [
+      {
+        id: "geo:mysuru-dist",
+        label: "Mysuru District",
+        subtitle: "Karnataka, India",
+        kind: "geocoded" as const,
+        placeType: "state_district",
+        lon: 76.6,
+        lat: 12.25,
+        crashes: 0,
+      },
+      {
+        id: "geo:mysuru-city",
+        label: "Mysuru",
+        subtitle: "Mysuru District, Karnataka, India",
+        kind: "geocoded" as const,
+        placeType: "city",
+        lon: 76.6394,
+        lat: 12.2958,
+        crashes: 0,
+      },
+    ];
+    expect(mergeSearchResults([], mysuruCandidates, 8, "Mysuru").map((p) => p.label)).toEqual([
+      "Mysuru",
+      "Mysuru District",
+    ]);
+  });
+
+  it("preserves default order when query is empty", () => {
+    const local = [
+      {
+        id: "st:Maharashtra",
+        label: "Maharashtra",
+        subtitle: "State / UT boundary",
+        kind: "state" as const,
+        placeType: "state",
+        lon: 76,
+        lat: 19,
+        crashes: 428,
+      },
+    ];
+    const remote = [
+      {
+        id: "geo:x",
+        label: "Alpha",
+        subtitle: "India",
+        kind: "geocoded" as const,
+        placeType: "city",
+        lon: 77,
+        lat: 28,
+        crashes: 0,
+      },
+    ];
+    expect(mergeSearchResults(local, remote, 8, "").map((p) => p.label)).toEqual([
+      "Maharashtra",
+      "Alpha",
+    ]);
   });
 
   it("formats approx coords, OSM deep link, and short provenance labels", () => {

@@ -620,12 +620,14 @@ export function MapPage({ filters, onFilterState }: MapPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [zoomLevel, setZoomLevel] = useState<number>(4.2);
 
-  // Geographic search state (local index + debounced live Nominatim geocoding)
+  // Geographic search state (instant local index + explicit-submit backend geocoding proxy)
+  const searchAbortRef = useRef<AbortController | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [remoteResults, setRemoteResults] = useState<SearchPlace[]>([]);
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchNote, setSearchNote] = useState<string | null>(null);
+  const [submittedQuery, setSubmittedQuery] = useState<string | null>(null);
 
   // Refs so persistent single-instance listeners and atomic style swaps always read fresh state.
   const activeFieldRef = useRef<string>("");
@@ -687,37 +689,64 @@ export function MapPage({ filters, onFilterState }: MapPageProps) {
     [localSuggestions, remoteResults]
   );
 
-  // Debounced live India geocoding (Nominatim, >=3 chars, cached, throttled, abortable)
+  // Abort any in-flight geocoding lookup on unmount (never auto-search on typing).
   useEffect(() => {
-    const trimmed = searchQuery.trim();
-    if (trimmed.length < 3 || (searchPin && trimmed === searchPin.label)) {
-      setRemoteResults([]);
-      setSearchBusy(false);
-      setSearchNote(null);
+    return () => {
+      searchAbortRef.current?.abort();
+    };
+  }, []);
+
+  const submitSearch = async (rawQuery: string) => {
+    const trimmed = rawQuery.trim();
+    if (!trimmed) {
+      setSearchOpen(true);
+      setSearchNote("Enter a state, district, city, road, or landmark.");
       return;
     }
+    if (trimmed.length < 3) {
+      setSearchOpen(true);
+      setRemoteResults([]);
+      setSubmittedQuery(null);
+      setSearchNote("Enter at least 3 characters to search India locations.");
+      return;
+    }
+    const normalizedKey = trimmed.toLowerCase();
+    // If results for this exact submitted query are already displayed, pressing submit flies to top match.
+    if (submittedQuery === normalizedKey && !searchBusy && searchSuggestions[0]) {
+      flyToPlace(searchSuggestions[0]);
+      return;
+    }
+    if (searchPin && trimmed === searchPin.label) {
+      setSearchOpen(false);
+      return;
+    }
+
+    searchAbortRef.current?.abort();
     const ctrl = new AbortController();
+    searchAbortRef.current = ctrl;
+    setSearchOpen(true);
     setSearchBusy(true);
     setSearchNote(null);
-    const timer = window.setTimeout(async () => {
-      try {
-        const res = await geocodeIndiaPlace(trimmed, ctrl.signal);
-        if (ctrl.signal.aborted) return;
-        setRemoteResults(res.results);
+    setSubmittedQuery(normalizedKey);
+    try {
+      const res = await geocodeIndiaPlace(trimmed, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      setRemoteResults(res.results);
+      if (res.error) {
         setSearchNote(res.error);
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setSearchNote("Offline or search unavailable. Showing local matches.");
-      } finally {
-        if (!ctrl.signal.aborted) setSearchBusy(false);
+      } else if (res.results.length === 0 && localSuggestions.length === 0) {
+        setSearchNote("No matching India locations found.");
+      } else {
+        setSearchNote(null);
       }
-    }, 450);
-
-    return () => {
-      window.clearTimeout(timer);
-      ctrl.abort();
-    };
-  }, [searchQuery, searchPin]);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setSearchNote("Offline or search unavailable. Showing local matches.");
+    } finally {
+      if (!ctrl.signal.aborted) setSearchBusy(false);
+      if (searchAbortRef.current === ctrl) searchAbortRef.current = null;
+    }
+  };
 
   const topJumpItems = useMemo(() => {
     if (mode === "clusters" && hotspots?.clusters?.length) {
@@ -814,9 +843,13 @@ export function MapPage({ filters, onFilterState }: MapPageProps) {
   };
 
   const clearSearchPin = () => {
+    searchAbortRef.current?.abort();
+    searchAbortRef.current = null;
     setSearchPin(null);
     setSearchQuery("");
     setRemoteResults([]);
+    setSubmittedQuery(null);
+    setSearchBusy(false);
     setSearchNote(null);
     const prevPopup = searchPopupRef.current;
     searchPopupRef.current = null;
@@ -1497,52 +1530,80 @@ export function MapPage({ filters, onFilterState }: MapPageProps) {
             </div>
           )}
 
-          {/* Geographic place search (local states/dataset + live India geocoding) */}
-          <div className="relative">
-            <label className="sr-only" htmlFor="map-place-search">
-              Search Indian state, district, city, road, or landmark
-            </label>
-            <span
-              className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2"
-              style={{ color: "var(--text-muted)" }}
-            >
-              <SearchIcon />
-            </span>
-            <input
-              id="map-place-search"
-              type="text"
-              autoComplete="off"
-              value={searchQuery}
-              placeholder="Search place, road, landmark…"
-              onFocus={() => setSearchOpen(true)}
-              onBlur={() => setTimeout(() => setSearchOpen(false), 180)}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setSearchOpen(true);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && searchSuggestions[0]) {
-                  e.preventDefault();
-                  flyToPlace(searchSuggestions[0]);
-                } else if (e.key === "Escape") {
-                  setSearchOpen(false);
-                }
-              }}
-              className="h-7 w-56 rounded-lg border ps-7 pe-6 text-[11.5px] sm:w-60"
-              style={selectStyle}
-            />
-            {(searchQuery || searchPin) && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={clearSearchPin}
-                className="absolute end-1.5 top-1/2 -translate-y-1/2 rounded px-1 text-[12px] leading-none hover:opacity-80"
+          {/* Geographic place search (instant local matches + explicit-submit India geocoding proxy) */}
+          <form
+            className="relative flex items-center gap-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitSearch(searchQuery);
+            }}
+          >
+            <div className="relative">
+              <label className="sr-only" htmlFor="map-place-search">
+                Search Indian state, district, city, road, or landmark
+              </label>
+              <span
+                className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2"
                 style={{ color: "var(--text-muted)" }}
               >
-                ×
-              </button>
-            )}
-            {searchOpen && (searchSuggestions.length > 0 || searchBusy || searchNote) && (
+                <SearchIcon />
+              </span>
+              <input
+                id="map-place-search"
+                type="text"
+                autoComplete="off"
+                value={searchQuery}
+                placeholder="Search place, road, landmark…"
+                onFocus={() => setSearchOpen(true)}
+                onBlur={() => setTimeout(() => setSearchOpen(false), 180)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSearchQuery(val);
+                  setSearchOpen(true);
+                  if (val.trim().toLowerCase() !== submittedQuery) {
+                    searchAbortRef.current?.abort();
+                    searchAbortRef.current = null;
+                    setRemoteResults([]);
+                    setSubmittedQuery(null);
+                    setSearchBusy(false);
+                    setSearchNote(null);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setSearchOpen(false);
+                  }
+                }}
+                className="h-7 w-44 rounded-lg border ps-7 pe-6 text-[11.5px] sm:w-48"
+                style={selectStyle}
+              />
+              {(searchQuery || searchPin) && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={clearSearchPin}
+                  className="absolute end-1.5 top-1/2 -translate-y-1/2 rounded px-1 text-[12px] leading-none hover:opacity-80"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              disabled={searchBusy}
+              onMouseDown={(e) => e.preventDefault()}
+              aria-label="Search location"
+              className="h-7 shrink-0 rounded-lg border px-2 text-[11px] font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
+              style={{
+                backgroundColor: "var(--accent)",
+                borderColor: "var(--accent)",
+                color: "#ffffff",
+              }}
+            >
+              {searchBusy ? "…" : "Search"}
+            </button>
+            {searchOpen && (searchSuggestions.length > 0 || searchBusy || searchNote || searchQuery.trim().length > 0) && (
               <div className="analytics-popover absolute end-0 top-8 z-30 w-72 overflow-hidden py-1 text-xs">
                 {searchSuggestions.length > 0 && (
                   <ul role="listbox" aria-label="Search results">
@@ -1595,15 +1656,20 @@ export function MapPage({ filters, onFilterState }: MapPageProps) {
                     {searchNote}
                   </div>
                 )}
+                {!searchBusy && !searchNote && submittedQuery !== searchQuery.trim().toLowerCase() && searchQuery.trim().length >= 3 && (
+                  <div className="px-3 py-1 text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                    Press Enter or click Search for India-wide lookup
+                  </div>
+                )}
                 <div
                   className="mt-0.5 border-t px-3 pt-1 text-[9.5px]"
                   style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}
                 >
-                  Places © OpenStreetMap contributors (Nominatim)
+                  Data © OpenStreetMap contributors (Nominatim)
                 </div>
               </div>
             )}
-          </div>
+          </form>
         </div>
       </section>
 

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.routers.analytics import router as analytics_router
+from backend.routers.geocode import router as geocode_router
 from backend.routers.health import router as health_router
 
 DEFAULT_CORS_ORIGINS = [
@@ -55,6 +56,7 @@ def create_app(cors_origins: str | None = None) -> FastAPI:
 
     application.include_router(health_router, prefix="/api")
     application.include_router(analytics_router, prefix="/api")
+    application.include_router(geocode_router, prefix="/api")
     return application
 
 

@@ -1,10 +1,13 @@
-/** Lightweight client-side geocoding using OpenStreetMap Nominatim (India-scoped).
+/** India-scoped geocoding client using the shared backend proxy (/api/geocode).
  *
- * Follows Nominatim's public usage policy strictly:
- * - Minimum 3 characters before firing a request.
- * - In-memory cache per normalized query (avoids repeat requests).
- * - Client-side throttling (>= 1050 ms between live network calls).
- * - AbortController support to cancel obsolete queries.
+ * Designed for compliance with the OSMF Nominatim Usage Policy:
+ * - Never calls public Nominatim directly from the browser.
+ * - Intended ONLY for explicit user-submitted searches (Enter or Search button),
+ *   never keystroke autocomplete.
+ * - Rate limiting (<= 1 req/s) and identifying User-Agent are enforced by the
+ *   shared FastAPI proxy (/api/geocode).
+ * - Maintains an in-memory cache and in-flight request deduplication per
+ *   normalized query to avoid redundant calls.
  * - Never fabricates results on error or offline state.
  */
 
@@ -14,94 +17,131 @@ import {
   type SearchPlace,
 } from "./mapBasemap";
 
-const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
-const MIN_INTERVAL_MS = 1050;
-
-const queryCache = new Map<string, SearchPlace[]>();
-let lastRequestAt = 0;
+const DEFAULT_GEOCODE_ENDPOINT = "/api/geocode";
 
 export interface GeocodeResponse {
   results: SearchPlace[];
   error: string | null;
   fromCache: boolean;
+  attribution?: string;
 }
 
-export async function geocodeIndiaPlace(
-  query: string,
-  signal?: AbortSignal
-): Promise<GeocodeResponse> {
-  const trimmed = normalizeIndiaHighwayQuery(query.trim());
-  if (trimmed.length < 3) {
-    return { results: [], error: null, fromCache: true };
-  }
-  const key = trimmed.toLowerCase();
-  const cached = queryCache.get(key);
-  if (cached) {
-    return { results: cached, error: null, fromCache: true };
-  }
+interface ProxyPayload {
+  results?: unknown;
+  cached?: boolean;
+  attribution?: string;
+  detail?: string;
+}
 
-  // Respect polite 1 req/s spacing for the public Nominatim endpoint.
-  const now = Date.now();
-  const waitMs = Math.max(0, MIN_INTERVAL_MS - (now - lastRequestAt));
-  if (waitMs > 0) {
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(resolve, waitMs);
-      if (signal) {
-        if (signal.aborted) {
-          clearTimeout(timer);
-          reject(new DOMException("Aborted", "AbortError"));
-          return;
-        }
-        signal.addEventListener(
-          "abort",
-          () => {
-            clearTimeout(timer);
-            reject(new DOMException("Aborted", "AbortError"));
-          },
-          { once: true }
-        );
-      }
-    });
+function withAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(new DOMException("Aborted", "AbortError"));
   }
-  if (signal?.aborted) {
-    throw new DOMException("Aborted", "AbortError");
-  }
-
-  lastRequestAt = Date.now();
-  const params = new URLSearchParams({
-    format: "jsonv2",
-    countrycodes: "in",
-    addressdetails: "1",
-    limit: "6",
-    q: trimmed,
-  });
-
-  try {
-    const res = await fetch(`${NOMINATIM_URL}?${params.toString()}`, {
-      signal,
-      headers: {
-        Accept: "application/json",
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
       },
-    });
-    if (!res.ok) {
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
+export function createGeocoder(options?: {
+  fetchImpl?: typeof fetch;
+  endpoint?: string;
+}) {
+  const fetchImpl = options?.fetchImpl ?? ((input, init) => fetch(input, init));
+  const endpoint = options?.endpoint ?? DEFAULT_GEOCODE_ENDPOINT;
+  const queryCache = new Map<string, { results: SearchPlace[]; attribution?: string }>();
+  const inFlight = new Map<string, Promise<GeocodeResponse>>();
+
+  async function geocodeIndiaPlace(
+    query: string,
+    signal?: AbortSignal
+  ): Promise<GeocodeResponse> {
+    if (signal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+    const trimmed = normalizeIndiaHighwayQuery(query.trim());
+    if (trimmed.length < 3) {
+      return { results: [], error: null, fromCache: true };
+    }
+    const key = trimmed.toLowerCase();
+    const cached = queryCache.get(key);
+    if (cached) {
       return {
-        results: [],
-        error: `Search service unavailable (HTTP ${res.status}). Showing local matches.`,
-        fromCache: false,
+        results: cached.results,
+        error: null,
+        fromCache: true,
+        attribution: cached.attribution,
       };
     }
-    const json = (await res.json()) as unknown;
-    const parsed = parseNominatimResults(json);
-    queryCache.set(key, parsed);
-    return { results: parsed, error: null, fromCache: false };
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw err;
+
+    let pending = inFlight.get(key);
+    if (!pending) {
+      const params = new URLSearchParams({ q: trimmed });
+      pending = (async (): Promise<GeocodeResponse> => {
+        try {
+          const res = await fetchImpl(`${endpoint}?${params.toString()}`, {
+            headers: { Accept: "application/json" },
+          });
+          const body = (await res.json().catch(() => null)) as ProxyPayload | null;
+          if (!res.ok) {
+            const detail =
+              body && typeof body.detail === "string" && body.detail.trim()
+                ? body.detail.trim()
+                : `Search service unavailable (HTTP ${res.status}). Showing local matches.`;
+            return {
+              results: [],
+              error: detail,
+              fromCache: false,
+            };
+          }
+          const rawResults =
+            body && typeof body === "object" && "results" in body ? body.results : body;
+          const parsed = parseNominatimResults(rawResults);
+          const attribution =
+            body && typeof body.attribution === "string" ? body.attribution : undefined;
+          queryCache.set(key, { results: parsed, attribution });
+          return {
+            results: parsed,
+            error: null,
+            fromCache: Boolean(body?.cached),
+            attribution,
+          };
+        } catch {
+          return {
+            results: [],
+            error: "Offline or search unavailable. Showing local matches.",
+            fromCache: false,
+          };
+        } finally {
+          inFlight.delete(key);
+        }
+      })();
+      inFlight.set(key, pending);
     }
-    return {
-      results: [],
-      error: "Offline or search unavailable. Showing local matches.",
-      fromCache: false,
-    };
+
+    return withAbort(pending, signal);
   }
+
+  function clearCache(): void {
+    queryCache.clear();
+    inFlight.clear();
+  }
+
+  return { geocodeIndiaPlace, clearCache };
 }
+
+const defaultGeocoder = createGeocoder();
+
+export const geocodeIndiaPlace = defaultGeocoder.geocodeIndiaPlace;
+export const clearGeocodeCache = defaultGeocoder.clearCache;

@@ -218,21 +218,40 @@ def run_spatial_integration(
     )
     crashes_metric = crashes_4326.to_crs(METRIC_CRS)
 
-    # Point-in-polygon join in EPSG:4326.
-    joined_within = gpd.sjoin(
-        crashes_4326[["s_no", "geometry"]],
+    # Point-in-polygon join in EPSG:4326. Detect overlapping polygons explicitly
+    # instead of silently keeping the alphabetically first match.
+    joined_within_all = gpd.sjoin(
+        crashes_4326[["s_no", "state", "geometry"]],
         boundaries_4326[["state_ut", "geometry"]],
         how="left",
         predicate="within",
     )
-    # In case a point sits strictly on a shared border edge, keep first match.
-    joined_within = joined_within.drop_duplicates(subset=["s_no"], keep="first").set_index("s_no")
+    overlap_map: dict[int, list[str]] = {}
+    resolved_rows: list[tuple[int, str | None]] = []
+    for s_no_val, grp in joined_within_all.groupby("s_no", sort=True):
+        matched_states = sorted(str(v) for v in grp["state_ut"].dropna().unique().tolist())
+        stated_val = str(grp["state"].iloc[0])
+        if len(matched_states) > 1:
+            overlap_map[int(s_no_val)] = matched_states
+            # Prefer stated state when it is one of the overlapping polygons; otherwise first sorted.
+            chosen = stated_val if stated_val in matched_states else matched_states[0]
+        elif len(matched_states) == 1:
+            chosen = matched_states[0]
+        else:
+            chosen = None
+        resolved_rows.append((int(s_no_val), chosen))
 
-    spatial_state = crashes_4326["s_no"].map(joined_within["state_ut"]).astype("string")
+    resolved_map = dict(resolved_rows)
+    spatial_state = crashes_4326["s_no"].map(resolved_map).astype("string")
+    has_polygon_overlap = crashes_4326["s_no"].apply(lambda v: int(v) in overlap_map).astype("bool")
+    overlapping_states_col = crashes_4326["s_no"].apply(
+        lambda v: ", ".join(overlap_map[int(v)]) if int(v) in overlap_map else None
+    ).astype("string")
+
     join_method = pd.Series("within", index=crashes_4326.index, dtype="string")
     dist_to_poly_m = pd.Series(0.0, index=crashes_4326.index, dtype="float64")
 
-    # For points outside all polygons (e.g., coastal rounding), find nearest in metric CRS (EPSG:7755).
+    # For points outside all polygons (e.g., coastal/bridge edge), find nearest in metric CRS (EPSG:7755).
     outside_mask = spatial_state.isna()
     outside_count = int(outside_mask.sum())
     if outside_count > 0:
@@ -264,6 +283,8 @@ def run_spatial_integration(
     # Attach spatial columns without touching `state` or `orig_state`.
     crashes_4326["spatial_state"] = spatial_state
     crashes_4326["spatial_join_method"] = join_method
+    crashes_4326["has_polygon_overlap"] = has_polygon_overlap
+    crashes_4326["overlapping_states"] = overlapping_states_col
     crashes_4326["distance_to_joined_polygon_m"] = dist_to_poly_m.round(1)
     crashes_4326["distance_to_stated_state_m"] = pd.Series(dist_to_stated_m, dtype="float64")
     crashes_4326["spatial_state_match"] = (
@@ -304,6 +325,52 @@ def run_spatial_integration(
         for _, row in mismatches_df.iterrows()
     ]
 
+    # Record overlapping-polygon rows explicitly (e.g., Yanam enclave overlap).
+    overlap_records = [
+        {
+            "s_no": int(row["s_no"]),
+            "stated_state": str(row["state"]),
+            "assigned_spatial_state": str(row["spatial_state"]),
+            "overlapping_states": overlap_map[int(row["s_no"])],
+            "location": str(row["location"]),
+            "latitude": round(float(row["latitude"]), 6),
+            "longitude": round(float(row["longitude"]), 6),
+            "killed": int(row["killed"]),
+            "resolution_rule": "Prefer stated state when it is among the overlapping polygons.",
+        }
+        for _, row in crashes_4326.loc[has_polygon_overlap].sort_values("s_no").iterrows()
+    ]
+
+    # Compute intra-group coordinate distances (EPSG:7755) for possible duplicate groups.
+    dup_distance_records: list[dict[str, Any]] = []
+    if "is_possible_duplicate" in crashes_4326.columns and crashes_4326["is_possible_duplicate"].any():
+        dup_metric = crashes_metric.loc[crashes_4326["is_possible_duplicate"]].copy()
+        dup_metric["duplicate_group_id"] = crashes_4326.loc[
+            crashes_4326["is_possible_duplicate"], "duplicate_group_id"
+        ]
+        dup_metric["article_date"] = crashes_4326.loc[
+            crashes_4326["is_possible_duplicate"], "article_date"
+        ]
+        dup_metric["state"] = crashes_4326.loc[crashes_4326["is_possible_duplicate"], "state"]
+        dup_metric["location"] = crashes_4326.loc[crashes_4326["is_possible_duplicate"], "location"]
+        for gid, grp in dup_metric.groupby("duplicate_group_id", sort=True):
+            grp_sorted = grp.sort_values(["article_date", "s_no"])
+            max_dist_km = 0.0
+            geoms = list(grp_sorted.geometry)
+            for i in range(len(geoms)):
+                for j in range(i + 1, len(geoms)):
+                    max_dist_km = max(max_dist_km, float(geoms[i].distance(geoms[j])) / 1000.0)
+            dup_distance_records.append(
+                {
+                    "group_id": int(gid),
+                    "s_nos": [int(v) for v in grp_sorted["s_no"].tolist()],
+                    "state": str(grp_sorted.iloc[0]["state"]),
+                    "location": str(grp_sorted.iloc[0]["location"]),
+                    "max_pair_distance_km": round(max_dist_km, 2),
+                    "flag_homonym_or_geocode_review": max_dist_km > 25.0,
+                }
+            )
+
     pair_counts = (
         mismatches_df.groupby(["state", "spatial_state"])
         .size()
@@ -324,6 +391,7 @@ def run_spatial_integration(
     # Summarize counts by spatial_state (with Ladakh separate from J&K).
     ladakh_count = int((crashes_4326["spatial_state"] == "Ladakh").sum())
     jk_count = int((crashes_4326["spatial_state"] == "Jammu and Kashmir").sum())
+    outside_stated_count = int(len(mismatches_df) + outside_count)
 
     return {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -350,12 +418,16 @@ def run_spatial_integration(
                 if outside_count > 0
                 else 0.0
             ),
+            "polygon_overlap_count": int(len(overlap_records)),
             "stated_state_matches_spatial_state": int(crashes_4326["spatial_state_match"].sum()),
             "stated_state_mismatch_count": int(len(mismatches_df)),
+            "strictly_outside_stated_state_polygon": outside_stated_count,
             "original_state_overwritten": False,
             "spatial_crashes_in_ladakh": ladakh_count,
             "spatial_crashes_in_jammu_and_kashmir": jk_count,
         },
+        "polygon_overlaps": overlap_records,
+        "duplicate_group_distances": dup_distance_records,
         "mismatch_pairs": mismatch_pairs,
         "mismatches": mismatch_records,
         "ra2019_boundary_alignment": ra_alignment,
@@ -404,15 +476,53 @@ def format_markdown_report(report: dict[str, Any]) -> str:
         f"| Strictly within polygon | {js['joined_within_polygon']:,} |",
         f"| Nearest-polygon fallback (outside edge/coast) | {js['joined_nearest_fallback']:,} (max {js['max_nearest_fallback_distance_km']} km) |",
         f"| Stated `state` matches `spatial_state` | {js['stated_state_matches_spatial_state']:,} |",
-        f"| **State mismatches (flagged, NOT overwritten)** | **{js['stated_state_mismatch_count']:,}** |",
+        f"| **State mismatches (different polygon, NOT overwritten)** | **{js['stated_state_mismatch_count']:,}** |",
+        f"| Strictly outside stated state polygon (17 mismatched + {js['joined_nearest_fallback']} coastal fallback) | {js['strictly_outside_stated_state_polygon']:,} |",
+        f"| Overlapping state polygons flagged | {js['polygon_overlap_count']:,} |",
         f"| Spatial count inside `Ladakh` | {js['spatial_crashes_in_ladakh']:,} |",
         f"| Spatial count inside `Jammu and Kashmir` | {js['spatial_crashes_in_jammu_and_kashmir']:,} |",
         "",
-        "## 3. State Mismatch Summary Pairs",
-        "",
-        "| Stated `state` (kept unchanged) | Spatial polygon (`spatial_state`) | Count |",
-        "|---|---|---:|",
     ]
+    if report.get("polygon_overlaps"):
+        lines.extend(
+            [
+                "### Overlapping Polygon Resolutions",
+                "",
+                "| S. No. | Stated `state` | Assigned `spatial_state` | Overlapping Polygons | Location |",
+                "|---:|---|---|---|---|",
+            ]
+        )
+        for ov in report["polygon_overlaps"]:
+            lines.append(
+                f"| {ov['s_no']} | {ov['stated_state']} | {ov['assigned_spatial_state']} | "
+                f"{', '.join(ov['overlapping_states'])} | {ov['location']} |"
+            )
+        lines.append("")
+
+    homonyms = [d for d in report.get("duplicate_group_distances", []) if d["flag_homonym_or_geocode_review"]]
+    if homonyms:
+        lines.extend(
+            [
+                "### Possible Duplicate Groups with Large Coordinate Separation (> 25 km)",
+                "",
+                "| Group | S. Nos | State | Location | Max Distance (km) |",
+                "|---:|---|---|---|---:|",
+            ]
+        )
+        for h in homonyms:
+            lines.append(
+                f"| {h['group_id']} | {h['s_nos']} | {h['state']} | {h['location']} | {h['max_pair_distance_km']:.2f} |"
+            )
+        lines.append("")
+
+    lines.extend(
+        [
+            "## 3. State Mismatch Summary Pairs",
+            "",
+            "| Stated `state` (kept unchanged) | Spatial polygon (`spatial_state`) | Count |",
+            "|---|---|---:|",
+        ]
+    )
     for p in report["mismatch_pairs"]:
         lines.append(f"| {p['stated_state']} | {p['spatial_state']} | {p['count']} |")
 

@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-25T07:22:50.733244+00:00",
+  "generated_at_utc": "2026-12-26T17:30:54.287501+00:00",
   "phase": "Phase 4 - Statistical, Temporal, Choropleth & City-Level Cluster Analysis",
   "artifacts": [
     "analysis_primary.json",
@@ -78,19 +78,19 @@
         "cramers_v": 0.0928,
         "expected_cells_below_5": 0,
         "total_cells": 9,
-        "interpretation": "Association test between road_type and fatality_band (Cram\u00e9r's V = 0.093, p < 0.001); describes statistical association only, not causation."
+        "interpretation": "Statistically significant but very small effect size (Cram\u00e9r's V \u2248 0.09); describes statistical association only, not causation."
       },
       "crash_type_top8_vs_fatality_band": {
         "variables": [
           "crash_type",
           "fatality_band"
         ],
-        "n": 2808,
-        "chi2": 277.03,
+        "n": 2809,
+        "chi2": 276.345,
         "dof": 14,
-        "p_value": 7.150588299933518e-51,
+        "p_value": 9.925290508027055e-51,
         "p_display": "p < 0.001",
-        "cramers_v": 0.2221,
+        "cramers_v": 0.2218,
         "expected_cells_below_5": 0,
         "total_cells": 24,
         "interpretation": "Association test between crash_type and fatality_band (Cram\u00e9r's V = 0.222, p < 0.001); describes statistical association only, not causation."
@@ -113,6 +113,7 @@
       "road_type_vs_killed_kruskal": {
         "test": "Kruskal-Wallis H",
         "h_stat": 47.284,
+        "epsilon_squared": 0.0156,
         "p_value": 5.399821533670504e-11,
         "p_display": "p < 0.001",
         "groups": [
@@ -147,11 +148,12 @@
             "max": 25.0
           }
         ],
-        "note": "Non-parametric comparison of killed count distributions across road types (association only, not causation)."
+        "note": "Non-parametric comparison of killed count distributions across road types (very small effect size; association only, not causation)."
       },
       "day_type_vs_killed_mannwhitney": {
         "test": "Mann-Whitney U (two-sided)",
         "u_stat": 954725.0,
+        "rank_biserial_r": -0.038,
         "p_value": 0.07466110026749793,
         "p_display": "p = 0.075",
         "groups": [
@@ -176,11 +178,12 @@
             "max": 26.0
           }
         ],
-        "note": "Compares Weekday vs Weekend killed-per-crash distributions (association only, not causation)."
+        "note": "Compares Weekday vs Weekend killed-per-crash distributions (not statistically significant; association only, not causation)."
       },
       "vehicle_1_top6_vs_killed_kruskal": {
         "test": "Kruskal-Wallis H",
         "h_stat": 596.531,
+        "epsilon_squared": 0.2275,
         "p_value": 1.136070750085903e-126,
         "p_display": "p < 0.001",
         "groups": [
@@ -245,7 +248,7 @@
             "max": 12.0
           }
         ],
-        "note": "Compares killed-per-crash across the 6 most frequent Vehicle 1 categories (association only, not causation)."
+        "note": "Compares killed-per-crash across the 6 most frequent Victim mode / road user categories (association only, not causation)."
       }
     }
   },

@@ -39,8 +39,8 @@ PRIMARY_LIMITATIONS = [
     "Shaped by Times of India media coverage; not a census of all Indian road crashes.",
     "2021 contains only 10 crashes (Dec 30-31); Dec 2023 ends on Dec 30.",
     "Time of day, junction type, lighting, and weather are not available in this dataset.",
-    "Coordinate precision is not verified; 29 rows mention hospital, medical college, AIIMS, or police station (flagged, not deleted).",
-    "All 17 spatial state mismatches are retained with original state unchanged.",
+    "Coordinate precision is not verified (10-14 decimal pin-drop geocoding, not GPS surveys); 29 rows mention hospital, medical college, AIIMS, or police station (flagged, not deleted).",
+    "21 coordinates lie strictly outside their stated state polygon (17 assigned to a different state polygon, kept unchanged; 4 coastal/bridge nearest-polygon fallbacks). 1 overlap (s_no=213, Yanam-Yedurlanka Bridge) is flagged.",
 ]
 
 

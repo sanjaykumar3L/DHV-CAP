@@ -281,6 +281,18 @@ def analyse_primary(processed_dir: Path) -> dict[str, Any]:
         proxy_rows["proxy_location_keyword"].value_counts().to_dict()
     )
 
+    # Secondary manual-review candidates not captured by the 4 core proxy keywords.
+    extra_proxy_re = re.compile(r"\b(thana|chowki|ps)\b", re.IGNORECASE)
+    extra_proxy_mask = (~df["is_proxy_location"]) & df["location"].astype(str).str.contains(extra_proxy_re, na=False)
+    extra_proxy_rows = df.loc[extra_proxy_mask].sort_values("s_no")
+
+    # Non-parametric effect sizes (epsilon-squared for Kruskal-Wallis, rank-biserial r for Mann-Whitney).
+    n_tot = len(df)
+    eps2_rt = (float(kw_rt_stat) - len(rt_groups) + 1) / (n_tot - len(rt_groups)) if n_tot > len(rt_groups) else 0.0
+    n_v1 = sum(len(g) for g in v1_groups)
+    eps2_v1 = (float(kw_v1_stat) - len(v1_groups) + 1) / (n_v1 - len(v1_groups)) if n_v1 > len(v1_groups) else 0.0
+    r_rb_mw = 1.0 - (2.0 * float(mw_stat)) / (len(wd_vals) * len(we_vals)) if (len(wd_vals) * len(we_vals)) else 0.0
+
     return {
         "source": "News Crashes.xlsx (Times of India media reports, fatal crashes only)",
         "date_range": "2021-12-30 to 2023-12-30",
@@ -289,8 +301,9 @@ def analyse_primary(processed_dir: Path) -> dict[str, Any]:
             "Shaped by Times of India media coverage; not a census of all Indian crashes.",
             "2021 contains only 10 crashes (Dec 30-31); Dec 2023 ends on Dec 30.",
             "Time of day, junction type, lighting, and weather are not available in this dataset.",
-            "State mismatches (17 rows) are kept as reported; original state is not overwritten.",
+            "21 coordinates lie strictly outside their stated state polygon (17 assigned to a different state polygon, kept unchanged; 4 coastal/bridge nearest-polygon fallbacks).",
             f"{int(len(proxy_rows))} rows have location text containing hospital, medical college, AIIMS, or police station (flagged for manual review, not deleted).",
+            "Observations are not strictly i.i.d. (media clustering and 26 rows sharing date/state/location); interpret p-values alongside effect sizes.",
         ],
         "headline": {
             "all_rows": _headline(df),
@@ -306,7 +319,10 @@ def analyse_primary(processed_dir: Path) -> dict[str, Any]:
             "total_killed": int(proxy_rows["killed"].sum()),
             "keywords_checked": ["hospital", "medical college", "aiims", "police station"],
             "keyword_counts": {str(k): int(v) for k, v in proxy_keyword_counts.items()},
-            "note": "Flagged for manual review (may represent reporting proxy points rather than exact crash locations); NOT deleted.",
+            "note": (
+                "Flagged for manual review (may represent reporting proxy points rather than exact crash locations); NOT deleted. "
+                "Note: s_no=1067 ('Kamakshi Hospital Intersection') names a road intersection and may be a landmark crash site."
+            ),
             "rows": [
                 {
                     "s_no": int(r["s_no"]),
@@ -318,6 +334,19 @@ def analyse_primary(processed_dir: Path) -> dict[str, Any]:
                     "killed": int(r["killed"]),
                 }
                 for _, r in proxy_rows.iterrows()
+            ],
+            "additional_candidates_for_review": [
+                {
+                    "s_no": int(r["s_no"]),
+                    "state": str(r["state"]),
+                    "location": str(r["location"]),
+                    "note": (
+                        "Likely street name (P.S. Sivaswamy Salai), not a police station."
+                        if int(r["s_no"]) == 5
+                        else "Contains Thana / PS / Chowki token; unflagged by core 4-keyword regex."
+                    ),
+                }
+                for _, r in extra_proxy_rows.iterrows()
             ],
         },
         "distributions": {
@@ -340,32 +369,43 @@ def analyse_primary(processed_dir: Path) -> dict[str, Any]:
             "crash_year": _value_counts_list(df["crash_year"].astype(str), order=["2021", "2022", "2023"]),
         },
         "associations": {
-            "road_type_vs_fatality_band": _chi_square_association(df, "road_type", "fatality_band"),
+            "road_type_vs_fatality_band": _chi_square_association(
+                df,
+                "road_type",
+                "fatality_band",
+                custom_interpretation=(
+                    "Statistically significant but very small effect size (Cramér's V ≈ 0.09); "
+                    "describes statistical association only, not causation."
+                ),
+            ),
             "crash_type_top8_vs_fatality_band": _chi_square_association(df, "crash_type", "fatality_band", top_a=8),
             "million_plus_vs_fatality_band": city_chi,
             "road_type_vs_killed_kruskal": {
                 "test": "Kruskal-Wallis H",
                 "h_stat": _clean_float(kw_rt_stat, 3),
+                "epsilon_squared": _clean_float(eps2_rt, 4),
                 "p_value": float(kw_rt_p),
                 "p_display": format_p_display(float(kw_rt_p)),
                 "groups": _group_numeric_stats(df, "road_type", "killed"),
-                "note": "Non-parametric comparison of killed count distributions across road types (association only, not causation).",
+                "note": "Non-parametric comparison of killed count distributions across road types (very small effect size; association only, not causation).",
             },
             "day_type_vs_killed_mannwhitney": {
                 "test": "Mann-Whitney U (two-sided)",
                 "u_stat": _clean_float(mw_stat, 1),
+                "rank_biserial_r": _clean_float(r_rb_mw, 4),
                 "p_value": float(mw_p),
                 "p_display": format_p_display(float(mw_p)),
                 "groups": _group_numeric_stats(df, "day_type", "killed"),
-                "note": "Compares Weekday vs Weekend killed-per-crash distributions (association only, not causation).",
+                "note": "Compares Weekday vs Weekend killed-per-crash distributions (not statistically significant; association only, not causation).",
             },
             "vehicle_1_top6_vs_killed_kruskal": {
                 "test": "Kruskal-Wallis H",
                 "h_stat": _clean_float(kw_v1_stat, 3),
+                "epsilon_squared": _clean_float(eps2_v1, 4),
                 "p_value": float(kw_v1_p),
                 "p_display": format_p_display(float(kw_v1_p)),
                 "groups": _group_numeric_stats(df, "vehicle_1", "killed", top_n=6),
-                "note": "Compares killed-per-crash across the 6 most frequent Vehicle 1 categories (association only, not causation).",
+                "note": "Compares killed-per-crash across the 6 most frequent Victim mode / road user categories (association only, not causation).",
             },
         },
         "monthly_series": [
@@ -818,6 +858,9 @@ def analyse_hotspots_dbscan(processed_dir: Path) -> dict[str, Any]:
 
     proxy_in_base = base_gdf.loc[base_gdf["is_proxy_location"]].sort_values("s_no")
 
+    all_rows_res = _run_dbscan_suite(gdf.copy().reset_index(drop=True))
+    no_mismatch_res = _run_dbscan_suite(gdf.loc[~is_mismatch].copy().reset_index(drop=True))
+
     return {
         "title": "City-level clusters of reported fatal crashes (DBSCAN)",
         "source": "News Crashes.xlsx (spatial GeoParquet, EPSG:7755 metric clustering)",
@@ -826,10 +869,34 @@ def analyse_hotspots_dbscan(processed_dir: Path) -> dict[str, Any]:
         "exclusion_rule": (
             f"Exclude spatial mismatches > {HOTSPOT_MISMATCH_EXCLUDE_KM:.0f} km from stated state, "
             "EXCEPT Jammu and Kashmir -> Ladakh (explained post-2019 boundary change). "
+            "Note: 25 km is a post-hoc observed-gap threshold selected after reviewing Phase 3's "
+            "17 mismatch distances (border-corridor mismatches are 0.05-4.08 km; next is 26.90 km). "
+            "All three scenarios (all 2,898 rows, excluding 6 >25 km, excluding all 17) yield "
+            "identical cluster counts (27 at eps=15 km, min_samples=10). "
             "Original `state` values are never changed. Flagged proxy locations (hospital, "
             "medical college, AIIMS, police station) are kept in the primary dataset and compared "
             "both with and without them below."
         ),
+        "scenario_comparison": {
+            "A_all_2898": {
+                "input_crashes": all_rows_res["input_crashes"],
+                "cluster_count": all_rows_res["default_cluster_count"],
+                "clustered_crashes": all_rows_res["default_clustered_crashes"],
+                "noise_crashes": all_rows_res["default_noise_crashes"],
+            },
+            "B_excl_6_gt25km_non_ladakh": {
+                "input_crashes": with_proxy_res["input_crashes"],
+                "cluster_count": with_proxy_res["default_cluster_count"],
+                "clustered_crashes": with_proxy_res["default_clustered_crashes"],
+                "noise_crashes": with_proxy_res["default_noise_crashes"],
+            },
+            "C_excl_all_17_mismatches": {
+                "input_crashes": no_mismatch_res["input_crashes"],
+                "cluster_count": no_mismatch_res["default_cluster_count"],
+                "clustered_crashes": no_mismatch_res["default_clustered_crashes"],
+                "noise_crashes": no_mismatch_res["default_noise_crashes"],
+            },
+        },
         "total_crashes": int(len(gdf)),
         "explained_boundary_changes_kept": int(len(explained_df)),
         "explained_boundary_changes": [

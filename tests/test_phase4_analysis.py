@@ -95,3 +95,15 @@ def test_dbscan_city_level_clusters_with_and_without_proxy():
 
     assert len(hs["with_proxy_locations"]["sensitivity_grid"]) == 20
     assert len(hs["without_proxy_locations"]["sensitivity_grid"]) == 20
+
+    # Post-hoc 25 km observed-gap threshold documented & A/B/C all yield 27 clusters
+    assert "post-hoc" in hs["exclusion_rule"].lower()
+    sc = hs["scenario_comparison"]
+    assert sc["A_all_2898"]["cluster_count"] == 27
+    assert sc["B_excl_6_gt25km_non_ladakh"]["cluster_count"] == 27
+    assert sc["C_excl_all_17_mismatches"]["cluster_count"] == 27
+
+    primary = json.loads((PROCESSED_DIR / "analysis_primary.json").read_text(encoding="utf-8"))
+    assert "epsilon_squared" in primary["associations"]["road_type_vs_killed_kruskal"]
+    assert "rank_biserial_r" in primary["associations"]["day_type_vs_killed_mannwhitney"]
+    assert len(primary["proxy_locations_flagged"]["additional_candidates_for_review"]) == 7

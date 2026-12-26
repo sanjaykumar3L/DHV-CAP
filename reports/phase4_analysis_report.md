@@ -1,6 +1,6 @@
 # Phase 4 Analysis Report (CO2 & CO3)
 
-- **Generated (UTC):** 2026-12-25T07:22:50.733244+00:00
+- **Generated (UTC):** 2026-12-26T17:30:54.287501+00:00
 - **Rule:** All datasets remain strictly separate. Findings describe statistical **associations, never causes**.
 
 ## 1. Primary Dataset Associations (`News Crashes.xlsx`, 2021-12-30 to 2023-12-30, fatal only)
@@ -12,7 +12,7 @@
 | Test (association only) | Statistic | p-value | Effect / Summary |
 |---|---:|---:|---|
 | `road_type` × `fatality_band` (Chi-square) | χ² = 49.961 (dof=4) | p < 0.001 | Cramér's V = **0.0928** (n=2,898) |
-| `crash_type` (top 8) × `fatality_band` (Chi-square) | χ² = 277.03 (dof=14) | p < 0.001 | Cramér's V = **0.2221** (n=2,808) |
+| `crash_type` (top 8) × `fatality_band` (Chi-square) | χ² = 276.345 (dof=14) | p < 0.001 | Cramér's V = **0.2218** (n=2,809) |
 | **Million-plus cities vs all other places** × `fatality_band` (Chi-square) | χ² = 401.066 (dof=2) | p < 0.001 | Cramér's V = **0.372** (n=2,898) — *possible media/reporting bias* |
 | `road_type` × `killed` (Kruskal-Wallis) | H = 47.284 | p < 0.001 | Median killed: OR=1.0 (mean 2.06), NH=2.0 (mean 2.48), SH=2.0 (mean 2.5) |
 | `day_type` × `killed` (Mann-Whitney U) | U = 954725.0 | p = 0.075 | Median killed: Weekday=2.0 (mean 2.31), Weekend=1.0 (mean 2.18) |

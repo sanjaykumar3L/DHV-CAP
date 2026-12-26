@@ -1,6 +1,6 @@
 # Phase 3 Spatial Integration Report
 
-- **Generated (UTC):** 2026-12-24T10:43:53.506426+00:00
+- **Generated (UTC):** 2026-12-26T17:30:48.177388+00:00
 - **Storage CRS:** `EPSG:4326` (lon/lat)
 - **Metric CRS (distances & areas):** `EPSG:7755` — WGS 84 / India NSF LCC (units: metres)
 - **Original `state` / `orig_state` overwritten:** `False`
@@ -28,9 +28,24 @@
 | Strictly within polygon | 2,894 |
 | Nearest-polygon fallback (outside edge/coast) | 4 (max 0.29 km) |
 | Stated `state` matches `spatial_state` | 2,881 |
-| **State mismatches (flagged, NOT overwritten)** | **17** |
+| **State mismatches (different polygon, NOT overwritten)** | **17** |
+| Strictly outside stated state polygon (17 mismatched + 4 coastal fallback) | 21 |
+| Overlapping state polygons flagged | 1 |
 | Spatial count inside `Ladakh` | 2 |
 | Spatial count inside `Jammu and Kashmir` | 38 |
+
+### Overlapping Polygon Resolutions
+
+| S. No. | Stated `state` | Assigned `spatial_state` | Overlapping Polygons | Location |
+|---:|---|---|---|---|
+| 213 | Andhra Pradesh | Andhra Pradesh | Andhra Pradesh, Puducherry | Yanam-Yedurlanka Bridge |
+
+### Possible Duplicate Groups with Large Coordinate Separation (> 25 km)
+
+| Group | S. Nos | State | Location | Max Distance (km) |
+|---:|---|---|---|---:|
+| 3 | [1282, 1287] | Chhattisgarh | Kotmi | 150.17 |
+| 7 | [1938, 1945] | Maharashtra | Malad | 210.92 |
 
 ## 3. State Mismatch Summary Pairs
 

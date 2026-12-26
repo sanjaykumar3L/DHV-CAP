@@ -1,6 +1,6 @@
 # Phase 2 Cleaning & Quality Report (Before / After)
 
-- **Generated (UTC):** 2026-12-24T10:39:50.993207+00:00
+- **Generated (UTC):** 2026-12-26T17:30:12.603265+00:00
 - **`data/raw/` untouched (SHA-256 verified):** `True`
 - **Optional demo:** indian_roads_dataset.csv (skipped by user decision)
 - **Excluded:** accident_prediction_india.csv (excluded per Section 7D)
@@ -10,7 +10,7 @@
 | Check | Before | After |
 |---|---|---|
 | Rows | 2898 | 2898 (0 dropped; flags added) |
-| Columns | 17 | 38 (derived + audit flags) |
+| Columns | 17 | 42 (derived + audit flags) |
 | Column headers with stray spaces | 2 (`Month , Article Date `) | 0 |
 | Cells trimmed (`Crash Type`, `Million Plus City`) | {'Location': 126, 'Million Plus City': 1, 'Crash Type': 642} | 0 |
 | Unique states | 30 | 29 (`Chhatisgarh`→`Chhattisgarh`, `Jammu`→`Jammu and Kashmir`) |
@@ -84,8 +84,11 @@ Rule: *Keep earliest article_date (tie-break: lowest s_no) within each (crash_da
 ## 3. Notes & Limitations
 
 - All crashes are fatal; fatality_band (1, 2-3, 4+) measures crash magnitude, not severity class.
-- Coordinate precision is not verified.
+- Coordinate precision is not verified (raw LatLong strings contain 10-14 decimal places typical of pin-drop geocoding, not GPS surveys).
 - 2021-dated crashes (10 rows, 2021-12-30 and 2021-12-31) are flagged and retained.
+- Capitalization typo 'WIth Parked Vehicle' (s_no=2665) standardized to 'With Parked Vehicle' with orig_crash_type retained.
+- 2 rows with Article Date < Crash Date (s_no=1554, 1578) are flagged (is_article_before_crash=True) and retained.
+- 4 rows matching (crash_date, state, location) with differing killed counts (s_no=1604, 1605, 1883, 1884) are flagged for review.
 - Near-duplicate spellings observed outside exact-key matching (e.g., Godari/Ghodari and Semartal/Seemartal) are NOT auto-merged.
-- State 'Jammu' was standardized to 'Jammu and Kashmir'; note that a few locations in that label (e.g., Kiari, Sasoma) may require regional verification during spatial integration in Phase 3.
-- data3 and month2 remain separate tables; their totals match each other for 2001-2014 but are lower than Road_Accidents_India.xls in some years (e.g., 2001: 323,720 vs 405,637). Never merge rows across sources.
+- State 'Jammu' was standardized to 'Jammu and Kashmir'; note that a few locations in that label (e.g., Kiari, Sasoma) are in Ladakh after the 2019 boundary change.
+- data3 and month2 remain separate tables; their totals match each other for 2001-2014 but are systematically lower than Road_Accidents_India.xls in all 14 years (e.g., 2001: 323,720 vs 405,637, +20.19%; 2014: 450,898 vs 489,400, +7.87%). Original upstream publication URLs/definitions are unverified in this repository, so this divergence cannot be definitively attributed — never merge or compare them directly.

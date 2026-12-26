@@ -48,6 +48,13 @@ def test_spatial_crashes_preserve_original_state_and_flag_mismatches():
     assert len(mismatches) == 17
 
 
+    # Overlapping polygon (Yanam enclave) explicitly flagged rather than silently dropped
+    overlaps = gdf.loc[gdf["has_polygon_overlap"]]
+    assert overlaps["s_no"].tolist() == [213]
+    assert "Andhra Pradesh" in overlaps["overlapping_states"].iloc[0]
+    assert "Puducherry" in overlaps["overlapping_states"].iloc[0]
+
+
 def test_phase3_report_records_source_crs_and_skips_osm():
     report = json.loads((REPORTS_DIR / "phase3_spatial_report.json").read_text(encoding="utf-8"))
     assert report["crs"]["storage_crs"] == "EPSG:4326"
@@ -56,4 +63,8 @@ def test_phase3_report_records_source_crs_and_skips_osm():
     assert report["boundary_source"]["commit_date_utc"] == "2022-09-08T07:10:07Z"
     assert report["boundary_metadata"]["has_separate_ladakh_and_jk"] is True
     assert report["join_summary"]["original_state_overwritten"] is False
+    assert report["join_summary"]["strictly_outside_stated_state_polygon"] == 21
+    assert report["join_summary"]["polygon_overlap_count"] == 1
+    homonyms = [d for d in report["duplicate_group_distances"] if d["flag_homonym_or_geocode_review"]]
+    assert {h["group_id"] for h in homonyms} == {3, 7}
     assert "skipped" in report["skipped_external_steps"]["osm_road_matching"].lower()

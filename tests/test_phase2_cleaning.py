@@ -53,6 +53,14 @@ def test_news_crashes_cleaned_and_flagged():
     assert int(df["age_is_multi_value"].sum()) == 903
     assert int(df["gender"].isna().sum()) == 263
 
+    # Audit fixes: capitalization typo normalized, inverted article dates & diff-killed candidates flagged
+    assert "WIth Parked Vehicle" not in set(df["crash_type"].unique())
+    assert int((df["orig_crash_type"] == "WIth Parked Vehicle").sum()) == 1
+    assert int((df["crash_type"] == "With Parked Vehicle").sum()) == 153
+    assert int(df["is_article_before_crash"].sum()) == 2
+    assert set(df.loc[df["is_article_before_crash"], "s_no"].tolist()) == {1554, 1578}
+    assert int(df["is_same_day_loc_diff_killed"].sum()) == 4
+
 
 def test_ra2019_total_row_removed_and_nans_kept():
     df = pd.read_parquet(PROCESSED_DIR / "ra2019_state_rates_clean.parquet")

@@ -561,9 +561,39 @@ export function scoreSearchPlace(place: SearchPlace, query: string): number {
   return 0;
 }
 
+function isNearDuplicatePlace(existing: SearchPlace, candidate: SearchPlace): boolean {
+  const labelA = existing.label.trim().toLowerCase();
+  const labelB = candidate.label.trim().toLowerCase();
+  if (labelA !== labelB) return false;
+
+  const distDeg = Math.hypot(existing.lat - candidate.lat, existing.lon - candidate.lon);
+  const subA = existing.subtitle.trim().toLowerCase();
+  const subB = candidate.subtitle.trim().toLowerCase();
+  const typeA = (existing.placeType ?? "").toLowerCase();
+  const typeB = (candidate.placeType ?? "").toLowerCase();
+
+  // Cross-source duplicate (e.g., local dataset centroid vs geocoded city/state within ~5.5 km).
+  if (existing.kind !== candidate.kind && distDeg <= 0.05) {
+    return true;
+  }
+
+  // Same-source exact/near-identical coordinate & matching type or context (~1.1 km).
+  if (distDeg <= 0.01 && (typeA === typeB || subA === subB)) {
+    return true;
+  }
+
+  // Identical label, type, and subtitle within ~5.5 km (independent of rounding grid boundaries).
+  if (distDeg <= 0.05 && typeA === typeB && subA === subB) {
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Merge and rank local state/dataset matches with live geocoded matches together
- * by universal relevance score, removing near-duplicates while keeping the best match.
+ * by universal relevance score, removing near-duplicates while keeping the best match
+ * and preserving distinct nearby locations with identical names.
  */
 export function mergeSearchResults(
   local: SearchPlace[],
@@ -586,13 +616,10 @@ export function mergeSearchResults(
     : combined;
 
   const merged: SearchPlace[] = [];
-  const seenKeys = new Set<string>();
-  for (const p of ordered) {
+  for (const candidate of ordered) {
     if (merged.length >= maxTotal) break;
-    const key = `${p.label.trim().toLowerCase()}|${Math.round(p.lon * 10)}|${Math.round(p.lat * 10)}`;
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
-    merged.push(p);
+    if (merged.some((existing) => isNearDuplicatePlace(existing, candidate))) continue;
+    merged.push(candidate);
   }
   return merged;
 }

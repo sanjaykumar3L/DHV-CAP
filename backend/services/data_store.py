@@ -74,6 +74,7 @@ class DataStore:
         self._json_cache: dict[str, dict[str, Any]] = {}
         self._con: duckdb.DuckDBPyConnection | None = None
         self._init_lock = threading.Lock()
+        self._eval_lock = threading.Lock()
         self._primary_gdf_metric: gpd.GeoDataFrame | None = None
 
     def get_json(self, filename: str, from_reports: bool = False) -> dict[str, Any]:
@@ -381,25 +382,45 @@ class DataStore:
         }
 
     def save_evaluation(self, record: dict[str, Any]) -> tuple[dict[str, Any], int]:
-        """Append one validated participant evaluation response to local CSV."""
-        EVALUATIONS_CSV.parent.mkdir(parents=True, exist_ok=True)
+        """Append one validated participant evaluation response to local CSV (thread-safe, deduped)."""
         row = {
             "submitted_at_utc": datetime.now(timezone.utc).isoformat(),
             **record,
         }
         fieldnames = list(row.keys())
-        file_exists = EVALUATIONS_CSV.is_file()
+        dedupe_key = (
+            str(record.get("session_id", "")),
+            str(record.get("task_id", "")),
+            str(record.get("design_variant", "")),
+        )
 
-        with EVALUATIONS_CSV.open("a", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            if not file_exists:
-                writer.writeheader()
-            writer.writerow(row)
+        with self._eval_lock:
+            EVALUATIONS_CSV.parent.mkdir(parents=True, exist_ok=True)
+            file_exists = EVALUATIONS_CSV.is_file()
+            existing_count = 0
 
-        with EVALUATIONS_CSV.open("r", newline="", encoding="utf-8") as f:
-            total = sum(1 for _ in csv.DictReader(f))
+            if file_exists:
+                with EVALUATIONS_CSV.open("r", newline="", encoding="utf-8") as f:
+                    for existing in csv.DictReader(f):
+                        existing_count += 1
+                        existing_key = (
+                            str(existing.get("session_id", "")),
+                            str(existing.get("task_id", "")),
+                            str(existing.get("design_variant", "")),
+                        )
+                        if existing_key == dedupe_key:
+                            raise ValueError(
+                                "Duplicate evaluation submission for this session, task, and design variant."
+                            )
 
-        return row, total
+            with EVALUATIONS_CSV.open("a", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=fieldnames)
+                if not file_exists or existing_count == 0 and EVALUATIONS_CSV.stat().st_size == 0:
+                    writer.writeheader()
+                writer.writerow(row)
+                f.flush()
+
+            return row, existing_count + 1
 
 
 store = DataStore()

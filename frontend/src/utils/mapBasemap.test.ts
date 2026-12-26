@@ -245,11 +245,13 @@ describe("Basemap and interactive map helpers", () => {
     ];
 
     const rankedLeh = mergeSearchResults(localLeh, remoteLeh, 8, "Leh");
-    // City with specific Ladakh context deduplicates with admin Leh at same rounded grid cell and ranks #1.
-    expect(rankedLeh[0].label).toBe("Leh");
-    expect(rankedLeh[0].subtitle).toContain("Ladakh");
-    expect(rankedLeh[1].label).toBe("Lehra");
-    expect(rankedLeh[2].label).toBe("Piplehda");
+    // Distinct Leh (city) and Leh (administrative) are both preserved in relevance order, above Lehra and Piplehda.
+    expect(rankedLeh.map((p) => `${p.label}:${p.placeType}`)).toEqual([
+      "Leh:city",
+      "Leh:administrative",
+      "Lehra:locality",
+      "Piplehda:locality",
+    ]);
 
     // Verify tier ordering directly: exact > exact-with-context > prefix > substring.
     const exactLeh = remoteLeh[1];
@@ -259,6 +261,118 @@ describe("Basemap and interactive map helpers", () => {
     expect(scoreSearchPlace(exactLeh, "Leh, Ladakh")).toBeGreaterThan(
       scoreSearchPlace(localLeh[0], "Leh, Ladakh")
     );
+  });
+
+  it("preserves distinct nearby identical-name places while collapsing true duplicates across grid boundaries", () => {
+    // Two distinct NH44 segments ~3.3 km apart inside the same 0.1-degree cell must both remain visible.
+    const nhSegments = [
+      {
+        id: "geo:nh44-gumgaon",
+        label: "NH44",
+        subtitle: "Gumgaon, Nagpur Rural Taluka, Nagpur",
+        kind: "geocoded" as const,
+        placeType: "trunk",
+        lon: 79.041,
+        lat: 21.031,
+        crashes: 0,
+      },
+      {
+        id: "geo:nh44-rui",
+        label: "NH44",
+        subtitle: "Rui, Nagpur Rural Taluka, Nagpur",
+        kind: "geocoded" as const,
+        placeType: "trunk",
+        lon: 79.049,
+        lat: 21.048,
+        crashes: 0,
+      },
+    ];
+    expect(mergeSearchResults([], nhSegments, 8, "NH 44 Nagpur")).toHaveLength(2);
+
+    // Distinct nearby POIs with identical name (~0.8 km apart, different type & subtitle) stay visible.
+    const charminarPois = [
+      {
+        id: "geo:charminar-tourism",
+        label: "Charminar",
+        subtitle: "Charminar Circle, Laad Bazaar, Khilwat",
+        kind: "geocoded" as const,
+        placeType: "tourism",
+        lon: 78.4747,
+        lat: 17.3616,
+        crashes: 0,
+      },
+      {
+        id: "geo:charminar-rail",
+        label: "Charminar",
+        subtitle: "Darul Shifa Road, Alijah Kotla, Purani Haveli",
+        kind: "geocoded" as const,
+        placeType: "railway",
+        lon: 78.481,
+        lat: 17.365,
+        crashes: 0,
+      },
+    ];
+    expect(mergeSearchResults([], charminarPois, 8, "Charminar").map((p) => p.placeType)).toEqual([
+      "tourism",
+      "railway",
+    ]);
+
+    // True duplicates 0.002 deg (~220 m) apart across a 0.1-deg rounding boundary (34.149 vs 34.151) collapse.
+    const boundaryDupes = [
+      {
+        id: "geo:dup-a",
+        label: "Sample Point",
+        subtitle: "Area A, India",
+        kind: "geocoded" as const,
+        placeType: "city",
+        lon: 77.549,
+        lat: 34.149,
+        crashes: 0,
+      },
+      {
+        id: "geo:dup-b",
+        label: "Sample Point",
+        subtitle: "Area B, India",
+        kind: "geocoded" as const,
+        placeType: "city",
+        lon: 77.551,
+        lat: 34.151,
+        crashes: 0,
+      },
+    ];
+    expect(mergeSearchResults([], boundaryDupes, 8, "Sample Point")).toHaveLength(1);
+
+    // Cross-source local centroid vs geocoded city within ~2 km collapses to higher-ranked city.
+    const crossSource = mergeSearchResults(
+      [
+        {
+          id: "loc:pune",
+          label: "Pune",
+          subtitle: "Maharashtra",
+          kind: "location" as const,
+          placeType: "locality",
+          lon: 73.8567,
+          lat: 18.5204,
+          crashes: 10,
+        },
+      ],
+      [
+        {
+          id: "geo:pune",
+          label: "Pune",
+          subtitle: "Pune District, Maharashtra, India",
+          kind: "geocoded" as const,
+          placeType: "city",
+          lon: 73.87,
+          lat: 18.53,
+          crashes: 0,
+        },
+      ],
+      8,
+      "Pune"
+    );
+    expect(crossSource).toHaveLength(1);
+    expect(crossSource[0].placeType).toBe("city");
   });
 
   it("ranks remote exact cities and normalized highways ahead of high-crash partial locals", () => {

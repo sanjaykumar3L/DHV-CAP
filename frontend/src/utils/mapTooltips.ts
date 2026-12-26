@@ -69,7 +69,12 @@ export function buildClusterDetailRows(props: Record<string, unknown>): DetailRo
 }
 
 export function getChoroplethStateName(props: Record<string, unknown>): string {
-  const name = props.choropleth_name ?? props.display_name ?? props.state_name ?? props.State;
+  const name =
+    props.choropleth_name ??
+    props.state_ut ??
+    props.display_name ??
+    props.state_name ??
+    props.State;
   const trimmed = String(name ?? "").trim();
   return trimmed || "Unknown area";
 }

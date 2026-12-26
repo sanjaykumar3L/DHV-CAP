@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-26T17:30:54.287501+00:00",
+  "generated_at_utc": "2026-12-26T17:44:00.802274+00:00",
   "phase": "Phase 4 - Statistical, Temporal, Choropleth & City-Level Cluster Analysis",
   "artifacts": [
     "analysis_primary.json",
@@ -430,6 +430,160 @@
   },
   "clusters_summary": {
     "title": "City-level clusters of reported fatal crashes (DBSCAN)",
+    "exclusion_rule": "Exclude spatial mismatches > 25 km from stated state, EXCEPT Jammu and Kashmir -> Ladakh (explained post-2019 boundary change). Note: 25 km is a post-hoc, exploratory observed-gap threshold selected after reviewing Phase 3's 17 mismatch distances (border-corridor mismatches are 0.05-4.08 km; next is 26.90 km). All three scenarios (A: all 2,898 rows, B: excluding 6 >25 km, C: excluding all 17) yield identical cluster counts (27 at eps=15 km, min_samples=10), but identical cluster counts do NOT imply identical cluster membership (see scenario_comparison.cluster_level_sensitivity). Original `state` values are never changed. Flagged proxy locations (hospital, medical college, AIIMS, police station) are kept in the primary dataset and compared both with and without them below.",
+    "scenario_comparison": {
+      "A_all_2898": {
+        "input_crashes": 2898,
+        "cluster_count": 27,
+        "clustered_crashes": 1274,
+        "noise_crashes": 1624
+      },
+      "B_excl_6_gt25km_non_ladakh": {
+        "input_crashes": 2892,
+        "cluster_count": 27,
+        "clustered_crashes": 1272,
+        "noise_crashes": 1620
+      },
+      "C_excl_all_17_mismatches": {
+        "input_crashes": 2881,
+        "cluster_count": 27,
+        "clustered_crashes": 1265,
+        "noise_crashes": 1616
+      },
+      "cluster_level_sensitivity": {
+        "note": "25 of 27 clusters remain identical across A, B, and C; identical cluster counts do not imply identical membership. s_no=1155 (Haryana/Nawanagar) is NOT a state mismatch, yet drops into noise in C because removing neighbouring mismatch records (s_no=1461 and s_no=764) breaks DBSCAN reachability within 15 km. Cluster location labels use pandas alphabetical .mode() tie-breaking when top location names tie.",
+        "A_vs_B": {
+          "total_clusters": 27,
+          "unchanged_clusters": 26,
+          "changed_clusters": [
+            {
+              "cluster_id": 12,
+              "dominant_spatial_state": "Delhi",
+              "most_common_location": "Alipur",
+              "mode_label_ties": [
+                "Alipur",
+                "Masuri",
+                "Rohini"
+              ],
+              "ref_crashes": 179,
+              "tgt_crashes": 177,
+              "delta_crashes": -2,
+              "ref_killed": 273,
+              "tgt_killed": 267,
+              "ref_injured": 319,
+              "tgt_injured": 313,
+              "jaccard": 0.9888,
+              "centroid_shift_m": 224.3,
+              "removed_s_nos": [
+                2121,
+                2363
+              ],
+              "added_s_nos": [],
+              "cascaded_non_mismatch_s_nos": []
+            }
+          ]
+        },
+        "B_vs_C": {
+          "total_clusters": 27,
+          "unchanged_clusters": 26,
+          "changed_clusters": [
+            {
+              "cluster_id": 18,
+              "dominant_spatial_state": "Punjab",
+              "most_common_location": "Lalru",
+              "mode_label_ties": [
+                "Lalru",
+                "Mohali"
+              ],
+              "ref_crashes": 64,
+              "tgt_crashes": 57,
+              "delta_crashes": -7,
+              "ref_killed": 80,
+              "tgt_killed": 71,
+              "ref_injured": 42,
+              "tgt_injured": 39,
+              "jaccard": 0.8906,
+              "centroid_shift_m": 1184.1,
+              "removed_s_nos": [
+                764,
+                1155,
+                1248,
+                1461,
+                2019,
+                2286,
+                2298
+              ],
+              "added_s_nos": [],
+              "cascaded_non_mismatch_s_nos": [
+                1155
+              ]
+            }
+          ]
+        },
+        "A_vs_C": {
+          "total_clusters": 27,
+          "unchanged_clusters": 25,
+          "changed_clusters": [
+            {
+              "cluster_id": 12,
+              "dominant_spatial_state": "Delhi",
+              "most_common_location": "Alipur",
+              "mode_label_ties": [
+                "Alipur",
+                "Masuri",
+                "Rohini"
+              ],
+              "ref_crashes": 179,
+              "tgt_crashes": 177,
+              "delta_crashes": -2,
+              "ref_killed": 273,
+              "tgt_killed": 267,
+              "ref_injured": 319,
+              "tgt_injured": 313,
+              "jaccard": 0.9888,
+              "centroid_shift_m": 224.3,
+              "removed_s_nos": [
+                2121,
+                2363
+              ],
+              "added_s_nos": [],
+              "cascaded_non_mismatch_s_nos": []
+            },
+            {
+              "cluster_id": 18,
+              "dominant_spatial_state": "Punjab",
+              "most_common_location": "Lalru",
+              "mode_label_ties": [
+                "Lalru",
+                "Mohali"
+              ],
+              "ref_crashes": 64,
+              "tgt_crashes": 57,
+              "delta_crashes": -7,
+              "ref_killed": 80,
+              "tgt_killed": 71,
+              "ref_injured": 42,
+              "tgt_injured": 39,
+              "jaccard": 0.8906,
+              "centroid_shift_m": 1184.1,
+              "removed_s_nos": [
+                764,
+                1155,
+                1248,
+                1461,
+                2019,
+                2286,
+                2298
+              ],
+              "added_s_nos": [],
+              "cascaded_non_mismatch_s_nos": [
+                1155
+              ]
+            }
+          ]
+        }
+      }
+    },
     "total_crashes": 2898,
     "explained_boundary_changes_kept": 2,
     "excluded_count": 6,

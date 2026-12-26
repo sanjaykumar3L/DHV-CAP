@@ -282,7 +282,7 @@ def analyse_primary(processed_dir: Path) -> dict[str, Any]:
     )
 
     # Secondary manual-review candidates not captured by the 4 core proxy keywords.
-    extra_proxy_re = re.compile(r"\b(thana|chowki|ps)\b", re.IGNORECASE)
+    extra_proxy_re = re.compile(r"\b(?:thana|chowki|ps)\b", re.IGNORECASE)
     extra_proxy_mask = (~df["is_proxy_location"]) & df["location"].astype(str).str.contains(extra_proxy_re, na=False)
     extra_proxy_rows = df.loc[extra_proxy_mask].sort_values("s_no")
 
@@ -828,6 +828,95 @@ def _run_dbscan_suite(gdf_input: gpd.GeoDataFrame) -> dict[str, Any]:
     }
 
 
+def _cluster_snapshot(gdf_input: gpd.GeoDataFrame) -> dict[str, Any]:
+    """Run default DBSCAN clustering and return per-cluster membership & centroids."""
+    work = gdf_input.copy().reset_index(drop=True)
+    metric_gdf = work.to_crs(METRIC_CRS)
+    xs = metric_gdf.geometry.x.values
+    ys = metric_gdf.geometry.y.values
+    labels = DBSCAN(
+        eps=DEFAULT_EPS_KM * 1000.0,
+        min_samples=DEFAULT_MIN_SAMPLES,
+        metric="euclidean",
+    ).fit_predict(np.column_stack([xs, ys]))
+    work["_cid"] = labels
+    work["_xm"] = xs
+    work["_ym"] = ys
+
+    clusters: dict[int, dict[str, Any]] = {}
+    for cid in sorted(set(int(c) for c in labels if c >= 0)):
+        grp = work.loc[work["_cid"] == cid]
+        modes = sorted(str(v) for v in grp["location"].mode().tolist())
+        clusters[cid] = {
+            "cluster_id": cid,
+            "s_nos": set(int(v) for v in grp["s_no"].tolist()),
+            "crashes": int(len(grp)),
+            "killed": int(grp["killed"].sum()),
+            "injured": int(grp["injured"].sum()),
+            "dominant_spatial_state": str(grp["spatial_state"].mode().iloc[0]),
+            "most_common_location": modes[0],
+            "mode_locations": modes,
+            "x_mean": float(grp["_xm"].mean()),
+            "y_mean": float(grp["_ym"].mean()),
+            "centroid_lat": _clean_float(grp["latitude"].mean(), 4),
+            "centroid_lon": _clean_float(grp["longitude"].mean(), 4),
+        }
+    return {"clusters": clusters, "total_clusters": len(clusters)}
+
+
+def _compare_cluster_scenarios(
+    ref_snap: dict[str, Any],
+    tgt_snap: dict[str, Any],
+    mismatch_snos: set[int],
+) -> dict[str, Any]:
+    """Compare two DBSCAN cluster snapshots by maximum Jaccard overlap."""
+    changed: list[dict[str, Any]] = []
+    unchanged = 0
+    for rcid, rc in ref_snap["clusters"].items():
+        best_cid, best_j = None, -1.0
+        for tcid, tc in tgt_snap["clusters"].items():
+            inter = len(rc["s_nos"] & tc["s_nos"])
+            union = len(rc["s_nos"] | tc["s_nos"])
+            j = inter / union if union else 0.0
+            if j > best_j:
+                best_j = j
+                best_cid = tcid
+        assert best_cid is not None
+        tc = tgt_snap["clusters"][best_cid]
+        removed = sorted(rc["s_nos"] - tc["s_nos"])
+        added = sorted(tc["s_nos"] - rc["s_nos"])
+        shift_m = float(np.hypot(rc["x_mean"] - tc["x_mean"], rc["y_mean"] - tc["y_mean"]))
+        if not removed and not added and shift_m < 0.01:
+            unchanged += 1
+            continue
+        cascaded_non_mismatch = [s for s in removed if s not in mismatch_snos]
+        changed.append(
+            {
+                "cluster_id": int(rcid),
+                "dominant_spatial_state": rc["dominant_spatial_state"],
+                "most_common_location": rc["most_common_location"],
+                "mode_label_ties": rc["mode_locations"] if len(rc["mode_locations"]) > 1 else [],
+                "ref_crashes": rc["crashes"],
+                "tgt_crashes": tc["crashes"],
+                "delta_crashes": tc["crashes"] - rc["crashes"],
+                "ref_killed": rc["killed"],
+                "tgt_killed": tc["killed"],
+                "ref_injured": rc["injured"],
+                "tgt_injured": tc["injured"],
+                "jaccard": round(best_j, 4),
+                "centroid_shift_m": round(shift_m, 1),
+                "removed_s_nos": removed,
+                "added_s_nos": added,
+                "cascaded_non_mismatch_s_nos": cascaded_non_mismatch,
+            }
+        )
+    return {
+        "total_clusters": int(ref_snap["total_clusters"]),
+        "unchanged_clusters": int(unchanged),
+        "changed_clusters": changed,
+    }
+
+
 def analyse_hotspots_dbscan(processed_dir: Path) -> dict[str, Any]:
     """Run DBSCAN city-level clusters of reported fatal crashes (with & without proxy locations)."""
     gdf = gpd.read_parquet(processed_dir / "news_crashes_spatial.parquet")
@@ -858,8 +947,18 @@ def analyse_hotspots_dbscan(processed_dir: Path) -> dict[str, Any]:
 
     proxy_in_base = base_gdf.loc[base_gdf["is_proxy_location"]].sort_values("s_no")
 
-    all_rows_res = _run_dbscan_suite(gdf.copy().reset_index(drop=True))
-    no_mismatch_res = _run_dbscan_suite(gdf.loc[~is_mismatch].copy().reset_index(drop=True))
+    all_rows_gdf = gdf.copy().reset_index(drop=True)
+    no_mismatch_gdf = gdf.loc[~is_mismatch].copy().reset_index(drop=True)
+    all_rows_res = _run_dbscan_suite(all_rows_gdf)
+    no_mismatch_res = _run_dbscan_suite(no_mismatch_gdf)
+
+    mismatch_snos = set(int(v) for v in gdf.loc[is_mismatch, "s_no"].tolist())
+    snap_a = _cluster_snapshot(all_rows_gdf)
+    snap_b = _cluster_snapshot(base_gdf)
+    snap_c = _cluster_snapshot(no_mismatch_gdf)
+    cmp_ab = _compare_cluster_scenarios(snap_a, snap_b, mismatch_snos)
+    cmp_bc = _compare_cluster_scenarios(snap_b, snap_c, mismatch_snos)
+    cmp_ac = _compare_cluster_scenarios(snap_a, snap_c, mismatch_snos)
 
     return {
         "title": "City-level clusters of reported fatal crashes (DBSCAN)",
@@ -869,10 +968,11 @@ def analyse_hotspots_dbscan(processed_dir: Path) -> dict[str, Any]:
         "exclusion_rule": (
             f"Exclude spatial mismatches > {HOTSPOT_MISMATCH_EXCLUDE_KM:.0f} km from stated state, "
             "EXCEPT Jammu and Kashmir -> Ladakh (explained post-2019 boundary change). "
-            "Note: 25 km is a post-hoc observed-gap threshold selected after reviewing Phase 3's "
+            "Note: 25 km is a post-hoc, exploratory observed-gap threshold selected after reviewing Phase 3's "
             "17 mismatch distances (border-corridor mismatches are 0.05-4.08 km; next is 26.90 km). "
-            "All three scenarios (all 2,898 rows, excluding 6 >25 km, excluding all 17) yield "
-            "identical cluster counts (27 at eps=15 km, min_samples=10). "
+            "All three scenarios (A: all 2,898 rows, B: excluding 6 >25 km, C: excluding all 17) yield "
+            "identical cluster counts (27 at eps=15 km, min_samples=10), but identical cluster counts "
+            "do NOT imply identical cluster membership (see scenario_comparison.cluster_level_sensitivity). "
             "Original `state` values are never changed. Flagged proxy locations (hospital, "
             "medical college, AIIMS, police station) are kept in the primary dataset and compared "
             "both with and without them below."
@@ -895,6 +995,18 @@ def analyse_hotspots_dbscan(processed_dir: Path) -> dict[str, Any]:
                 "cluster_count": no_mismatch_res["default_cluster_count"],
                 "clustered_crashes": no_mismatch_res["default_clustered_crashes"],
                 "noise_crashes": no_mismatch_res["default_noise_crashes"],
+            },
+            "cluster_level_sensitivity": {
+                "note": (
+                    "25 of 27 clusters remain identical across A, B, and C; identical cluster counts "
+                    "do not imply identical membership. s_no=1155 (Haryana/Nawanagar) is NOT a state "
+                    "mismatch, yet drops into noise in C because removing neighbouring mismatch records "
+                    "(s_no=1461 and s_no=764) breaks DBSCAN reachability within 15 km. Cluster location "
+                    "labels use pandas alphabetical .mode() tie-breaking when top location names tie."
+                ),
+                "A_vs_B": cmp_ab,
+                "B_vs_C": cmp_bc,
+                "A_vs_C": cmp_ac,
             },
         },
         "total_crashes": int(len(gdf)),
@@ -1015,6 +1127,8 @@ def run_analysis(processed_dir: Path = PROCESSED_DIR) -> dict[str, Any]:
         },
         "clusters_summary": {
             "title": hotspots["title"],
+            "exclusion_rule": hotspots["exclusion_rule"],
+            "scenario_comparison": hotspots["scenario_comparison"],
             "total_crashes": hotspots["total_crashes"],
             "explained_boundary_changes_kept": hotspots["explained_boundary_changes_kept"],
             "excluded_count": hotspots["excluded_count"],
@@ -1115,7 +1229,32 @@ def format_markdown_report(report: dict[str, Any]) -> str:
             f"- Total crashes: **{cs['total_crashes']:,}**",
             f"- Explained boundary changes kept (`Jammu and Kashmir` → `Ladakh`): **{cs['explained_boundary_changes_kept']}** (`S. No. 1205 Sasoma`, `S. No. 2547 Kiari`)",
             f"- **Excluded from DBSCAN (other mismatches > 25 km): {cs['excluded_count']}**",
+            f"- **Exclusion rule:** {cs['exclusion_rule']}",
             f"- Proxy locations flagged for manual review (`hospital`, `medical college`, `AIIMS`, `police station`): **{cs['proxy_locations_in_all_rows_count']}** total (**{cs['proxy_locations_in_base_count']}** inside the {wp['input_crashes']:,} DBSCAN input rows)",
+            "",
+            "### Scenario Comparison: Mismatch Exclusion Sensitivity (`eps = 15 km`, `min_samples = 10`)",
+            "",
+            "| Scenario | Input | Clusters | Clustered | Noise |",
+            "|---|---:|---:|---:|---:|",
+            f"| A: All rows | {cs['scenario_comparison']['A_all_2898']['input_crashes']:,} | {cs['scenario_comparison']['A_all_2898']['cluster_count']} | {cs['scenario_comparison']['A_all_2898']['clustered_crashes']:,} | {cs['scenario_comparison']['A_all_2898']['noise_crashes']:,} |",
+            f"| B: Excl. 6 non-Ladakh >25 km | {cs['scenario_comparison']['B_excl_6_gt25km_non_ladakh']['input_crashes']:,} | {cs['scenario_comparison']['B_excl_6_gt25km_non_ladakh']['cluster_count']} | {cs['scenario_comparison']['B_excl_6_gt25km_non_ladakh']['clustered_crashes']:,} | {cs['scenario_comparison']['B_excl_6_gt25km_non_ladakh']['noise_crashes']:,} |",
+            f"| C: Excl. all 17 mismatches | {cs['scenario_comparison']['C_excl_all_17_mismatches']['input_crashes']:,} | {cs['scenario_comparison']['C_excl_all_17_mismatches']['cluster_count']} | {cs['scenario_comparison']['C_excl_all_17_mismatches']['clustered_crashes']:,} | {cs['scenario_comparison']['C_excl_all_17_mismatches']['noise_crashes']:,} |",
+            "",
+            f"{cs['scenario_comparison']['cluster_level_sensitivity']['note']}",
+            "",
+            "| Comparison | Cluster | Crashes (Ref → Tgt) | Jaccard | Centroid shift (m) | Mode-label ties | Cascaded non-mismatch `s_no` |",
+            "|---|---|---|---:|---:|---|---|",
+            *[
+                (
+                    f"| {label} | {chg['cluster_id']} ({chg['dominant_spatial_state']} / {chg['most_common_location']}) | "
+                    f"{chg['ref_crashes']} → {chg['tgt_crashes']} ({chg['delta_crashes']:+d}) | "
+                    f"{chg['jaccard']:.4f} | {chg['centroid_shift_m']:.1f} | "
+                    f"{', '.join(chg['mode_label_ties']) if chg['mode_label_ties'] else '—'} | "
+                    f"{', '.join(str(s) for s in chg['cascaded_non_mismatch_s_nos']) if chg['cascaded_non_mismatch_s_nos'] else '—'} |"
+                )
+                for label in ("A_vs_B", "B_vs_C", "A_vs_C")
+                for chg in cs["scenario_comparison"]["cluster_level_sensitivity"][label]["changed_clusters"]
+            ],
             "",
             "### Excluded Crashes for Manual Checking",
             "",

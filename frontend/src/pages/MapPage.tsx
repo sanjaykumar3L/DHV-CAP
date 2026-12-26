@@ -53,6 +53,7 @@ import {
   buildChoroplethDetailRows,
   buildClusterDetailRows,
   formatClusterTooltipData,
+  formatPolygonOverlapWarning,
   getChoroplethStateName,
 } from "../utils/mapTooltips";
 
@@ -1965,6 +1966,7 @@ export function MapPage({ filters, onFilterState }: MapPageProps) {
                       <dd className="inline">
                         {selectedCrash.spatial_state}
                         {!selectedCrash.spatial_state_match ? " (differs)" : ""}
+                        {selectedCrash.has_polygon_overlap ? " (overlap)" : ""}
                       </dd>
                     </div>
                     <div>
@@ -2001,6 +2003,18 @@ export function MapPage({ filters, onFilterState }: MapPageProps) {
                       Reported at a hospital or police station ({selectedCrash.proxy_location_keyword})
                     </p>
                   )}
+                  {(() => {
+                    const overlapWarning = formatPolygonOverlapWarning(selectedCrash);
+                    return overlapWarning ? (
+                      <p
+                        className="rounded-md px-2 py-1 text-[10.5px] font-medium"
+                        data-testid="polygon-overlap-warning"
+                        style={{ backgroundColor: "var(--status-warn-soft)", color: "var(--status-warn)" }}
+                      >
+                        {overlapWarning}
+                      </p>
+                    ) : null;
+                  })()}
                   {selectedCoords && (
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       <button

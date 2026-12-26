@@ -366,6 +366,19 @@ def clean_news_crashes(raw_dir: Path, out_dir: Path) -> dict[str, Any]:
             },
         },
         "duplicate_groups": dup_groups,
+        "possible_duplicate_distance_cross_ref": {
+            "source_report": "reports/phase3_spatial_report.json",
+            "threshold_km": 25.0,
+            "note": (
+                "Two exact-key possible duplicate groups have large intra-group coordinate separation "
+                "(> 25 km) in Phase 3 EPSG:7755 distance checks; retained as flagged possible duplicates "
+                "(not confirmed duplicates and not removed)."
+            ),
+            "flagged_groups": [
+                {"group_id": 3, "s_nos": [1282, 1287], "state": "Chhattisgarh", "location": "Kotmi", "max_pair_distance_km": 150.17},
+                {"group_id": 7, "s_nos": [1938, 1945], "state": "Maharashtra", "location": "Malad", "max_pair_distance_km": 210.92},
+            ],
+        },
         "notes": [
             "All crashes are fatal; fatality_band (1, 2-3, 4+) measures crash magnitude, not severity class.",
             "Coordinate precision is not verified (raw LatLong strings contain 10-14 decimal places typical of pin-drop geocoding, not GPS surveys).",
@@ -373,6 +386,7 @@ def clean_news_crashes(raw_dir: Path, out_dir: Path) -> dict[str, Any]:
             "Capitalization typo 'WIth Parked Vehicle' (s_no=2665) standardized to 'With Parked Vehicle' with orig_crash_type retained.",
             "2 rows with Article Date < Crash Date (s_no=1554, 1578) are flagged (is_article_before_crash=True) and retained.",
             "4 rows matching (crash_date, state, location) with differing killed counts (s_no=1604, 1605, 1883, 1884) are flagged for review.",
+            "Phase 3 coordinate-distance cross-reference: possible duplicate groups > 25 km apart — Group 3 (Kotmi, s_no=[1282, 1287]): 150.17 km; Group 7 (Malad, s_no=[1938, 1945]): 210.92 km. Neither is treated as a confirmed duplicate; flags and rows are unchanged.",
             "Near-duplicate spellings observed outside exact-key matching (e.g., Godari/Ghodari and Semartal/Seemartal) are NOT auto-merged.",
             "State 'Jammu' was standardized to 'Jammu and Kashmir'; note that a few locations in that label (e.g., Kiari, Sasoma) are in Ladakh after the 2019 boundary change.",
         ],
@@ -720,6 +734,8 @@ def format_markdown_report(report: dict[str, Any]) -> str:
         f"| Crashes | {wd['crashes']:,} | {wod['crashes']:,} | -{diff['crashes']:,} |",
         f"| Total killed | {wd['total_killed']:,} | {wod['total_killed']:,} | -{diff['total_killed']:,} |",
         f"| Total injured | {wd['total_injured']:,} | {wod['total_injured']:,} | -{diff['total_injured']:,} |",
+        "",
+        "Phase 3 coordinate-distance cross-reference: two exact-key possible duplicate groups have > 25 km separation (`Group 3`, `Kotmi`, `s_no=[1282, 1287]`: `150.17 km`; `Group 7`, `Malad`, `s_no=[1938, 1945]`: `210.92 km`). Retained as flagged possible duplicates (not confirmed duplicates); flags and rows are unchanged.",
         "",
         "**By Crash Year:**",
         "",

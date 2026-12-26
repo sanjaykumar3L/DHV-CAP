@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-26T17:30:12.603265+00:00",
+  "generated_at_utc": "2026-12-26T17:43:55.681881+00:00",
   "phase": "Phase 2 - Cleaning & Quality Report",
   "raw_files_untouched": true,
   "skipped_optional_demo": "indian_roads_dataset.csv (skipped by user decision)",
@@ -516,6 +516,33 @@
           ]
         }
       ],
+      "possible_duplicate_distance_cross_ref": {
+        "source_report": "reports/phase3_spatial_report.json",
+        "threshold_km": 25.0,
+        "note": "Two exact-key possible duplicate groups have large intra-group coordinate separation (> 25 km) in Phase 3 EPSG:7755 distance checks; retained as flagged possible duplicates (not confirmed duplicates and not removed).",
+        "flagged_groups": [
+          {
+            "group_id": 3,
+            "s_nos": [
+              1282,
+              1287
+            ],
+            "state": "Chhattisgarh",
+            "location": "Kotmi",
+            "max_pair_distance_km": 150.17
+          },
+          {
+            "group_id": 7,
+            "s_nos": [
+              1938,
+              1945
+            ],
+            "state": "Maharashtra",
+            "location": "Malad",
+            "max_pair_distance_km": 210.92
+          }
+        ]
+      },
       "notes": [
         "All crashes are fatal; fatality_band (1, 2-3, 4+) measures crash magnitude, not severity class.",
         "Coordinate precision is not verified (raw LatLong strings contain 10-14 decimal places typical of pin-drop geocoding, not GPS surveys).",
@@ -523,6 +550,7 @@
         "Capitalization typo 'WIth Parked Vehicle' (s_no=2665) standardized to 'With Parked Vehicle' with orig_crash_type retained.",
         "2 rows with Article Date < Crash Date (s_no=1554, 1578) are flagged (is_article_before_crash=True) and retained.",
         "4 rows matching (crash_date, state, location) with differing killed counts (s_no=1604, 1605, 1883, 1884) are flagged for review.",
+        "Phase 3 coordinate-distance cross-reference: possible duplicate groups > 25 km apart \u2014 Group 3 (Kotmi, s_no=[1282, 1287]): 150.17 km; Group 7 (Malad, s_no=[1938, 1945]): 210.92 km. Neither is treated as a confirmed duplicate; flags and rows are unchanged.",
         "Near-duplicate spellings observed outside exact-key matching (e.g., Godari/Ghodari and Semartal/Seemartal) are NOT auto-merged.",
         "State 'Jammu' was standardized to 'Jammu and Kashmir'; note that a few locations in that label (e.g., Kiari, Sasoma) are in Ladakh after the 2019 boundary change."
       ]

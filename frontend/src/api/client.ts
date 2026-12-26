@@ -182,6 +182,8 @@ export interface CrashFeatureProperties {
   state: string;
   spatial_state: string;
   spatial_state_match: boolean;
+  has_polygon_overlap?: boolean;
+  overlapping_states?: string | null;
   location: string;
   is_million_plus_city: boolean;
   road_type: string;

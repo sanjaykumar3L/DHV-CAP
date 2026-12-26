@@ -107,3 +107,29 @@ def test_dbscan_city_level_clusters_with_and_without_proxy():
     assert "epsilon_squared" in primary["associations"]["road_type_vs_killed_kruskal"]
     assert "rank_biserial_r" in primary["associations"]["day_type_vs_killed_mannwhitney"]
     assert len(primary["proxy_locations_flagged"]["additional_candidates_for_review"]) == 7
+
+    # Phase 4 reports propagate exclusion_rule, scenario_comparison, and cluster-level sensitivity
+    p4 = json.loads((REPORTS_DIR / "phase4_analysis_report.json").read_text(encoding="utf-8"))
+    cs = p4["clusters_summary"]
+    assert "post-hoc" in cs["exclusion_rule"].lower()
+    cls_sens = cs["scenario_comparison"]["cluster_level_sensitivity"]
+    assert cls_sens["A_vs_B"]["unchanged_clusters"] == 26
+    assert cls_sens["B_vs_C"]["unchanged_clusters"] == 26
+    assert cls_sens["A_vs_C"]["unchanged_clusters"] == 25
+
+    ab = cls_sens["A_vs_B"]["changed_clusters"][0]
+    assert ab["cluster_id"] == 12
+    assert ab["ref_crashes"] == 179 and ab["tgt_crashes"] == 177
+    assert ab["jaccard"] == 0.9888 and ab["centroid_shift_m"] == 224.3
+    assert ab["mode_label_ties"] == ["Alipur", "Masuri", "Rohini"]
+
+    bc = cls_sens["B_vs_C"]["changed_clusters"][0]
+    assert bc["cluster_id"] == 18
+    assert bc["ref_crashes"] == 64 and bc["tgt_crashes"] == 57
+    assert bc["jaccard"] == 0.8906 and bc["centroid_shift_m"] == 1184.1
+    assert bc["cascaded_non_mismatch_s_nos"] == [1155]
+    assert bc["mode_label_ties"] == ["Lalru", "Mohali"]
+
+    p4_md = (REPORTS_DIR / "phase4_analysis_report.md").read_text(encoding="utf-8")
+    for token in ("post-hoc", "0.9888", "224.3", "0.8906", "1184.1", "1155", "Alipur, Masuri, Rohini", "Lalru, Mohali", "25 of 27"):
+        assert token in p4_md, f"Missing {token!r} in phase4_analysis_report.md"

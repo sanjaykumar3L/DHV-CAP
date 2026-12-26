@@ -1,6 +1,6 @@
 # Phase 4 Analysis Report (CO2 & CO3)
 
-- **Generated (UTC):** 2026-12-26T17:30:54.287501+00:00
+- **Generated (UTC):** 2026-12-26T17:44:00.802274+00:00
 - **Rule:** All datasets remain strictly separate. Findings describe statistical **associations, never causes**.
 
 ## 1. Primary Dataset Associations (`News Crashes.xlsx`, 2021-12-30 to 2023-12-30, fatal only)
@@ -61,7 +61,25 @@
 - Total crashes: **2,898**
 - Explained boundary changes kept (`Jammu and Kashmir` → `Ladakh`): **2** (`S. No. 1205 Sasoma`, `S. No. 2547 Kiari`)
 - **Excluded from DBSCAN (other mismatches > 25 km): 6**
+- **Exclusion rule:** Exclude spatial mismatches > 25 km from stated state, EXCEPT Jammu and Kashmir -> Ladakh (explained post-2019 boundary change). Note: 25 km is a post-hoc, exploratory observed-gap threshold selected after reviewing Phase 3's 17 mismatch distances (border-corridor mismatches are 0.05-4.08 km; next is 26.90 km). All three scenarios (A: all 2,898 rows, B: excluding 6 >25 km, C: excluding all 17) yield identical cluster counts (27 at eps=15 km, min_samples=10), but identical cluster counts do NOT imply identical cluster membership (see scenario_comparison.cluster_level_sensitivity). Original `state` values are never changed. Flagged proxy locations (hospital, medical college, AIIMS, police station) are kept in the primary dataset and compared both with and without them below.
 - Proxy locations flagged for manual review (`hospital`, `medical college`, `AIIMS`, `police station`): **29** total (**29** inside the 2,892 DBSCAN input rows)
+
+### Scenario Comparison: Mismatch Exclusion Sensitivity (`eps = 15 km`, `min_samples = 10`)
+
+| Scenario | Input | Clusters | Clustered | Noise |
+|---|---:|---:|---:|---:|
+| A: All rows | 2,898 | 27 | 1,274 | 1,624 |
+| B: Excl. 6 non-Ladakh >25 km | 2,892 | 27 | 1,272 | 1,620 |
+| C: Excl. all 17 mismatches | 2,881 | 27 | 1,265 | 1,616 |
+
+25 of 27 clusters remain identical across A, B, and C; identical cluster counts do not imply identical membership. s_no=1155 (Haryana/Nawanagar) is NOT a state mismatch, yet drops into noise in C because removing neighbouring mismatch records (s_no=1461 and s_no=764) breaks DBSCAN reachability within 15 km. Cluster location labels use pandas alphabetical .mode() tie-breaking when top location names tie.
+
+| Comparison | Cluster | Crashes (Ref → Tgt) | Jaccard | Centroid shift (m) | Mode-label ties | Cascaded non-mismatch `s_no` |
+|---|---|---|---:|---:|---|---|
+| A_vs_B | 12 (Delhi / Alipur) | 179 → 177 (-2) | 0.9888 | 224.3 | Alipur, Masuri, Rohini | — |
+| B_vs_C | 18 (Punjab / Lalru) | 64 → 57 (-7) | 0.8906 | 1184.1 | Lalru, Mohali | 1155 |
+| A_vs_C | 12 (Delhi / Alipur) | 179 → 177 (-2) | 0.9888 | 224.3 | Alipur, Masuri, Rohini | — |
+| A_vs_C | 18 (Punjab / Lalru) | 64 → 57 (-7) | 0.8906 | 1184.1 | Lalru, Mohali | 1155 |
 
 ### Excluded Crashes for Manual Checking
 

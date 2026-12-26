@@ -1,6 +1,6 @@
 # Phase 2 Cleaning & Quality Report (Before / After)
 
-- **Generated (UTC):** 2026-12-26T17:30:12.603265+00:00
+- **Generated (UTC):** 2026-12-26T17:43:55.681881+00:00
 - **`data/raw/` untouched (SHA-256 verified):** `True`
 - **Optional demo:** indian_roads_dataset.csv (skipped by user decision)
 - **Excluded:** accident_prediction_india.csv (excluded per Section 7D)
@@ -31,6 +31,8 @@ Rule: *Keep earliest article_date (tie-break: lowest s_no) within each (crash_da
 | Crashes | 2,898 | 2,887 | -11 |
 | Total killed | 6,584 | 6,551 | -33 |
 | Total injured | 7,812 | 7,731 | -81 |
+
+Phase 3 coordinate-distance cross-reference: two exact-key possible duplicate groups have > 25 km separation (`Group 3`, `Kotmi`, `s_no=[1282, 1287]`: `150.17 km`; `Group 7`, `Malad`, `s_no=[1938, 1945]`: `210.92 km`). Retained as flagged possible duplicates (not confirmed duplicates); flags and rows are unchanged.
 
 **By Crash Year:**
 
@@ -89,6 +91,7 @@ Rule: *Keep earliest article_date (tie-break: lowest s_no) within each (crash_da
 - Capitalization typo 'WIth Parked Vehicle' (s_no=2665) standardized to 'With Parked Vehicle' with orig_crash_type retained.
 - 2 rows with Article Date < Crash Date (s_no=1554, 1578) are flagged (is_article_before_crash=True) and retained.
 - 4 rows matching (crash_date, state, location) with differing killed counts (s_no=1604, 1605, 1883, 1884) are flagged for review.
+- Phase 3 coordinate-distance cross-reference: possible duplicate groups > 25 km apart — Group 3 (Kotmi, s_no=[1282, 1287]): 150.17 km; Group 7 (Malad, s_no=[1938, 1945]): 210.92 km. Neither is treated as a confirmed duplicate; flags and rows are unchanged.
 - Near-duplicate spellings observed outside exact-key matching (e.g., Godari/Ghodari and Semartal/Seemartal) are NOT auto-merged.
 - State 'Jammu' was standardized to 'Jammu and Kashmir'; note that a few locations in that label (e.g., Kiari, Sasoma) are in Ladakh after the 2019 boundary change.
 - data3 and month2 remain separate tables; their totals match each other for 2001-2014 but are systematically lower than Road_Accidents_India.xls in all 14 years (e.g., 2001: 323,720 vs 405,637, +20.19%; 2014: 450,898 vs 489,400, +7.87%). Original upstream publication URLs/definitions are unverified in this repository, so this divergence cannot be definitively attributed — never merge or compare them directly.

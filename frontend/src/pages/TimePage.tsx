@@ -36,14 +36,14 @@ export function TimePage() {
 
   if (loading) {
     return (
-      <section className="rounded-lg border p-8 text-center text-sm" style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)", color: "var(--text-muted)" }}>
-        Loading separate historical time series...
+      <section className="analytics-card p-8 text-center text-sm" style={{ color: "var(--text-muted)" }}>
+        Loading separate historical time series…
       </section>
     );
   }
   if (error || !data) {
     return (
-      <section role="alert" className="rounded-lg border p-6 text-sm" style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--status-warn)" }}>
+      <section role="alert" className="analytics-card p-6 text-sm" style={{ borderColor: "var(--status-warn)" }}>
         {error ?? "Unable to load time series data."}
       </section>
     );
@@ -90,27 +90,61 @@ export function TimePage() {
       : ""
   );
 
+  const jumpTo = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
-    <div className="space-y-6">
-      <div
-        className="rounded-lg border px-4 py-2.5 text-xs leading-relaxed"
-        style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)" }}
-      >
-        <strong>Separate Datasets:</strong> Three historical sources appear in separate sections below and are <strong>never merged</strong> into one trend:
-        (1) <em>News Crashes</em> (Dec 2021–Dec 2023, fatal only),
-        (2) <em>National Totals</em> (1970, 1980, 1990, 1994–2017 with honest gaps), and
-        (3) <em>2001–2014 State Summaries</em> (no separate Telangana; lower than national totals in some years).
+    <div className="space-y-5">
+      {/* Compact dataset separator + quick-jump pills */}
+      <div className="analytics-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+        <span style={{ color: "var(--text-muted)" }}>
+          <strong style={{ color: "var(--text-primary)" }}>3 separate sources</strong> — never merged into one trend.
+        </span>
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => jumpTo("sec-news-time")}
+            className="rounded-full border px-2.5 py-1 text-[11px] font-medium hover:opacity-85"
+            style={{ borderColor: colors.tertiary, color: colors.tertiary }}
+          >
+            News 2021–23
+          </button>
+          <button
+            type="button"
+            onClick={() => jumpTo("sec-nat-time")}
+            className="rounded-full border px-2.5 py-1 text-[11px] font-medium hover:opacity-85"
+            style={{ borderColor: colors.crashes, color: colors.crashes }}
+          >
+            National 1970–2017
+          </button>
+          <button
+            type="button"
+            onClick={() => jumpTo("sec-2001-time")}
+            className="rounded-full border px-2.5 py-1 text-[11px] font-medium hover:opacity-85"
+            style={{ borderColor: colors.secondary, color: colors.secondary }}
+          >
+            State 2001–14
+          </button>
+        </div>
       </div>
 
       {/* SECTION 1: Primary News Crashes */}
-      <section aria-labelledby="sec-news-time" className="space-y-3 border-s-4 ps-4" style={{ borderColor: colors.tertiary }}>
-        <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: colors.tertiary }}>
-            Dataset A &middot; News Reports (Fatal Only, Dec 2021–Dec 2023)
-          </span>
-          <h3 id="sec-news-time" className="text-lg font-bold">
-            Monthly Reported Fatal Crashes (Derived from Crash Date)
-          </h3>
+      <section aria-labelledby="sec-news-time" className="scroll-mt-4 space-y-2.5 border-s-4 ps-3.5" style={{ borderColor: colors.tertiary }}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <span className="text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: colors.tertiary }}>
+              Dataset A &middot; News Reports (Fatal Only)
+            </span>
+            <h3 id="sec-news-time" className="text-base font-bold tracking-tight sm:text-lg">
+              Monthly Reported Fatal Crashes (Dec 2021–Dec 2023)
+            </h3>
+          </div>
+          {fullMonthMin && fullMonthMax && (
+            <span className="rounded-full px-2.5 py-0.5 text-[10.5px] font-medium tabular-nums" style={{ backgroundColor: "var(--surface-card)", border: "1px solid var(--border-color)", color: "var(--text-muted)" }}>
+              Full months: {fullMonthMin.crashes}–{fullMonthMax.crashes} crashes
+            </span>
+          )}
         </div>
         <ChartCard
           title="News Crashes: Monthly Crashes & Persons Killed"
@@ -118,10 +152,11 @@ export function TimePage() {
           source={primary.source}
           years={primary.years}
           recordCount={primary.record_count}
+          tag="No % change claims"
         >
           <PlotlyChart
             ariaLabel="Line chart of monthly Times of India reported fatal crashes and killed"
-            height={275}
+            height={270}
             data={[
               {
                 type: "scatter",
@@ -130,7 +165,7 @@ export function TimePage() {
                 x: primaryLabels,
                 y: primary.monthly_series.map((r) => r.crashes),
                 customdata: partialHover,
-                line: { color: colors.crashes, width: 2 },
+                line: { color: colors.crashes, width: 2.2 },
                 marker: {
                   size: primary.monthly_series.map((r) => (r.is_partial_month ? 9 : 5)),
                   symbol: primary.monthly_series.map((r) => (r.is_partial_month ? "diamond-open" : "circle")),
@@ -145,7 +180,7 @@ export function TimePage() {
                 x: primaryLabels,
                 y: primary.monthly_series.map((r) => r.killed),
                 customdata: partialHover,
-                line: { color: colors.tertiary, width: 2 },
+                line: { color: colors.tertiary, width: 2.2 },
                 marker: {
                   size: primary.monthly_series.map((r) => (r.is_partial_month ? 9 : 5)),
                   symbol: primary.monthly_series.map((r) => (r.is_partial_month ? "diamond-open" : "circle")),
@@ -169,26 +204,27 @@ export function TimePage() {
       </section>
 
       {/* SECTION 2: National Long-Term Totals */}
-      <section aria-labelledby="sec-nat-time" className="space-y-3 border-s-4 ps-4" style={{ borderColor: colors.crashes }}>
+      <section aria-labelledby="sec-nat-time" className="scroll-mt-4 space-y-2.5 border-s-4 ps-3.5" style={{ borderColor: colors.crashes }}>
         <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: colors.crashes }}>
-            Dataset B &middot; Official National Totals (1970–2017, Honest Gaps)
+          <span className="text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: colors.crashes }}>
+            Dataset B &middot; Official National Totals
           </span>
-          <h3 id="sec-nat-time" className="text-lg font-bold">
-            Long-Term National Road Accidents &amp; Deaths (No Interpolation)
+          <h3 id="sec-nat-time" className="text-base font-bold tracking-tight sm:text-lg">
+            Long-Term National Road Accidents &amp; Deaths (1970–2017)
           </h3>
         </div>
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <ChartCard
             title="Total Road Accidents (Sparse 1970–1990; Annual 1994–2017)"
-            finding="Recorded years only: 1970, 1980, 1990, and 1994–2017. Missing years are NOT filled in and spacing matches real years."
+            finding="Recorded years only (1970, 1980, 1990, 1994–2017). Gaps are kept unjoined."
             source={national.source}
             years={national.years}
             recordCount={national.record_count}
+            tag="Honest gaps"
           >
             <PlotlyChart
               ariaLabel="Time series of national total road accidents showing honest gaps before 1994"
-              height={255}
+              height={250}
               data={[
                 {
                   type: "scatter",
@@ -205,7 +241,7 @@ export function TimePage() {
                   name: "Annual (1994–2017)",
                   x: annualNat.map((r) => r.year),
                   y: annualNat.map((r) => r.accidents),
-                  line: { color: colors.crashes, width: 2 },
+                  line: { color: colors.crashes, width: 2.2 },
                   marker: { size: 4 },
                   hovertemplate: "%{x}: %{y:,} accidents<extra></extra>",
                 },
@@ -225,10 +261,11 @@ export function TimePage() {
             source={national.source}
             years={national.years}
             recordCount={national.record_count}
+            tag="Dual axis"
           >
             <PlotlyChart
               ariaLabel="National persons killed showing sparse gap before 1994"
-              height={255}
+              height={250}
               data={[
                 {
                   type: "scatter",
@@ -245,7 +282,7 @@ export function TimePage() {
                   name: "Killed (1994–2017)",
                   x: annualNat.map((r) => r.year),
                   y: annualNat.map((r) => r.killed),
-                  line: { color: colors.tertiary, width: 2 },
+                  line: { color: colors.tertiary, width: 2.2 },
                   marker: { size: 4 },
                   hovertemplate: "%{x}: %{y:,} killed<extra></extra>",
                 },
@@ -256,7 +293,7 @@ export function TimePage() {
                   x: annualNat.filter((r) => r.accidents_per_10k_vehicles !== null).map((r) => r.year),
                   y: annualNat.filter((r) => r.accidents_per_10k_vehicles !== null).map((r) => r.accidents_per_10k_vehicles),
                   yaxis: "y2",
-                  line: { color: colors.secondary, width: 2, dash: "dot" },
+                  line: { color: colors.secondary, width: 2.2, dash: "dot" },
                   marker: { size: 4 },
                   hovertemplate: "%{x}: %{y} per 10k vehicles<extra></extra>",
                 },
@@ -283,17 +320,19 @@ export function TimePage() {
       </section>
 
       {/* SECTION 3: 2001-2014 State-Level Seasonality & Time of Day */}
-      <section aria-labelledby="sec-2001-time" className="space-y-3 border-s-4 ps-4" style={{ borderColor: colors.secondary }}>
-        <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: colors.secondary }}>
-            Dataset C &middot; Historical State Summaries (2001–2014, No Separate Telangana)
+      <section aria-labelledby="sec-2001-time" className="scroll-mt-4 space-y-2.5 border-s-4 ps-3.5" style={{ borderColor: colors.secondary }}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <span className="text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: colors.secondary }}>
+              Dataset C &middot; Historical State Summaries (2001–2014)
+            </span>
+            <h3 id="sec-2001-time" className="text-base font-bold tracking-tight sm:text-lg">
+              Seasonality, Trend Decomposition &amp; 3-Hour Bands
+            </h3>
+          </div>
+          <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+            No separate Telangana · 2001 sum differs from national file (323,720 vs 405,637)
           </span>
-          <h3 id="sec-2001-time" className="text-lg font-bold">
-            Monthly Seasonality, Trend Decomposition &amp; 3-Hour Time-of-Day Bands
-          </h3>
-          <p className="mt-0.5 text-xs" style={{ color: "var(--text-muted)" }}>
-            Kept separate from Datasets A &amp; B: totals are lower than <em>Road_Accidents_India.xls</em> in some years (2001: 323,720 vs 405,637).
-          </p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -306,7 +345,7 @@ export function TimePage() {
           >
             <PlotlyChart
               ariaLabel="Bar chart of 2001-2014 accidents by 3-hour time band"
-              height={255}
+              height={250}
               data={[
                 {
                   type: "bar",
@@ -330,14 +369,14 @@ export function TimePage() {
 
           <ChartCard
             title="Monthly Seasonal Profile (Mean, 2001–2014)"
-            finding={`Peak month: ${stl.peak_month_by_mean.month} (${stl.peak_month_by_mean.mean_accidents.toLocaleString()}, index ${stl.peak_month_by_mean.seasonal_index}); trough: ${stl.trough_month_by_mean.month} (${stl.trough_month_by_mean.mean_accidents.toLocaleString()}).`}
+            finding={`Peak: ${stl.peak_month_by_mean.month} (${stl.peak_month_by_mean.mean_accidents.toLocaleString()}, idx ${stl.peak_month_by_mean.seasonal_index}) · Trough: ${stl.trough_month_by_mean.month} (${stl.trough_month_by_mean.mean_accidents.toLocaleString()}).`}
             source={stl.source}
             years={stl.years}
             recordCount={stl.record_count}
           >
             <PlotlyChart
               ariaLabel="Bar chart of average monthly road accidents from 2001 to 2014"
-              height={255}
+              height={250}
               data={[
                 {
                   type: "bar",
@@ -358,14 +397,15 @@ export function TimePage() {
 
         <ChartCard
           title="Trend & Seasonal Breakdown (STL, 168 Months, Jan 2001–Dec 2014)"
-          finding={`Strong trend (${stl.trend_strength}) and repeating seasonal cycle (${stl.seasonal_strength}). Left axis: Observed & Trend; right axis: Seasonal swing (±).`}
+          finding={`Strong trend (${stl.trend_strength}) and repeating seasonal cycle (${stl.seasonal_strength}). Left: Observed & Trend; right: Seasonal swing (±).`}
           source={stl.source}
           years={stl.years}
           recordCount={stl.record_count}
+          tag="Dual axis"
         >
           <PlotlyChart
             ariaLabel="STL decomposition of 2001-2014 monthly road accidents into observed, trend, and seasonal components"
-            height={285}
+            height={280}
             data={[
               {
                 type: "scatter",

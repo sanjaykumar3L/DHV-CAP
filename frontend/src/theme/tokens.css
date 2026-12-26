@@ -4,12 +4,16 @@
 :root {
   color-scheme: light dark;
 
-  --surface-light: #f8fafc;
-  --surface-dark: #0f172a;
+  --surface-light: #f1f5f9;
+  --surface-dark: #090e1a;
+  --surface-subtle-light: #f8fafc;
+  --surface-subtle-dark: #111827;
   --surface-card-light: #ffffff;
-  --surface-card-dark: #1e293b;
-  --border-light: #cbd5e1;
-  --border-dark: #334155;
+  --surface-card-dark: #131c2e;
+  --border-light: #e2e8f0;
+  --border-dark: #253248;
+  --border-strong-light: #cbd5e1;
+  --border-strong-dark: #334155;
   --text-light: #0f172a;
   --text-dark: #f1f5f9;
   --text-muted-light: #475569;
@@ -18,44 +22,76 @@
   /* Colour-blind-safe accent palette (Okabe-Ito inspired) */
   --accent-blue-light: #005a9c;
   --accent-blue-dark: #56b4e9;
-  --accent-orange-light: #b85c00;
-  --accent-orange-dark: #e69f00;
+  --accent-soft-light: #eff6ff;
+  --accent-soft-dark: rgba(86, 180, 233, 0.14);
+  --accent-orange-light: #b45309;
+  --accent-orange-dark: #f59e0b;
+  --accent-warn-soft-light: #fffbeb;
+  --accent-warn-soft-dark: rgba(245, 158, 11, 0.14);
   --accent-teal-light: #007257;
-  --accent-teal-dark: #22c5a6;
+  --accent-teal-dark: #2dd4bf;
+  --accent-ok-soft-light: #ecfdf5;
+  --accent-ok-soft-dark: rgba(45, 212, 191, 0.14);
+
+  --shadow-card-light: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --shadow-card-dark: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-pop-light: 0 10px 28px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --shadow-pop-dark: 0 12px 32px rgba(0, 0, 0, 0.55);
 
   --surface: var(--surface-light);
+  --surface-subtle: var(--surface-subtle-light);
   --surface-card: var(--surface-card-light);
   --border-color: var(--border-light);
+  --border-strong: var(--border-strong-light);
   --text-primary: var(--text-light);
   --text-muted: var(--text-muted-light);
   --accent: var(--accent-blue-light);
+  --accent-soft: var(--accent-soft-light);
   --status-ok: var(--accent-teal-light);
+  --status-ok-soft: var(--accent-ok-soft-light);
   --status-warn: var(--accent-orange-light);
+  --status-warn-soft: var(--accent-warn-soft-light);
+  --shadow-card: var(--shadow-card-light);
+  --shadow-pop: var(--shadow-pop-light);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --surface: var(--surface-dark);
+    --surface-subtle: var(--surface-subtle-dark);
     --surface-card: var(--surface-card-dark);
     --border-color: var(--border-dark);
+    --border-strong: var(--border-strong-dark);
     --text-primary: var(--text-dark);
     --text-muted: var(--text-muted-dark);
     --accent: var(--accent-blue-dark);
+    --accent-soft: var(--accent-soft-dark);
     --status-ok: var(--accent-teal-dark);
+    --status-ok-soft: var(--accent-ok-soft-dark);
     --status-warn: var(--accent-orange-dark);
+    --status-warn-soft: var(--accent-warn-soft-dark);
+    --shadow-card: var(--shadow-card-dark);
+    --shadow-pop: var(--shadow-pop-dark);
   }
 }
 
 @supports (color: light-dark(white, black)) {
   :root {
     --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --surface-subtle: light-dark(var(--surface-subtle-light), var(--surface-subtle-dark));
     --surface-card: light-dark(var(--surface-card-light), var(--surface-card-dark));
     --border-color: light-dark(var(--border-light), var(--border-dark));
+    --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
     --text-primary: light-dark(var(--text-light), var(--text-dark));
     --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
     --accent: light-dark(var(--accent-blue-light), var(--accent-blue-dark));
+    --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
     --status-ok: light-dark(var(--accent-teal-light), var(--accent-teal-dark));
+    --status-ok-soft: light-dark(var(--accent-ok-soft-light), var(--accent-ok-soft-dark));
     --status-warn: light-dark(var(--accent-orange-light), var(--accent-orange-dark));
+    --status-warn-soft: light-dark(var(--accent-warn-soft-light), var(--accent-warn-soft-dark));
+    --shadow-card: light-dark(var(--shadow-card-light), var(--shadow-card-dark));
+    --shadow-pop: light-dark(var(--shadow-pop-light), var(--shadow-pop-dark));
   }
 }
 
@@ -70,13 +106,29 @@
 body {
   background-color: var(--surface);
   color: var(--text-primary);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
   margin: 0;
   min-height: 100dvh;
 }
 
+.analytics-card {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-card);
+}
+
+.analytics-popover {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-pop);
+}
+
 a:focus-visible,
 button:focus-visible,
+input:focus-visible,
 select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -84,5 +136,61 @@ select:focus-visible {
 
 [aria-current="page"] {
   font-weight: 600;
-  border-inline-start: 3px solid var(--accent);
+  color: var(--accent) !important;
+  background-color: var(--accent-soft) !important;
+}
+
+/* Hide scrollbars cleanly for horizontal pill strips on mobile */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Refine MapLibre popups and controls to match app theme */
+.maplibregl-popup-content {
+  background-color: var(--surface-card) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 0.625rem !important;
+  box-shadow: var(--shadow-pop) !important;
+  padding: 0.5rem 0.625rem !important;
+}
+.maplibregl-popup-tip {
+  border-top-color: var(--surface-card) !important;
+  border-bottom-color: var(--surface-card) !important;
+}
+.maplibregl-ctrl-group {
+  background-color: var(--surface-card) !important;
+  border: 1px solid var(--border-strong) !important;
+  box-shadow: var(--shadow-card) !important;
+  border-radius: 0.5rem !important;
+  overflow: hidden;
+}
+.maplibregl-ctrl-group button {
+  color: var(--text-primary) !important;
+}
+.maplibregl-ctrl-attrib {
+  background-color: color-mix(in srgb, var(--surface-card) 86%, transparent) !important;
+  color: var(--text-muted) !important;
+  font-size: 10px !important;
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--accent) !important;
+}
+.maplibregl-ctrl-scale {
+  background-color: color-mix(in srgb, var(--surface-card) 86%, transparent) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-strong) !important;
+  font-size: 10px !important;
+  border-radius: 3px;
+}
+
+@media (forced-colors: active) {
+  .analytics-card,
+  .analytics-popover {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
 }

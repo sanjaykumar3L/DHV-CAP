@@ -28,18 +28,16 @@ interface ConditionsPageProps {
   filters: PrimaryFilters;
 }
 
-const MISSING_PARAMS = [
-  { param: "Road type (National highway, State highway, Other roads)", status: "Available in primary data" },
-  {
-    param: "Victim's mode / road user (Vehicle 1) & striking object (Vehicle/Object 2)",
-    status: "Available (Vehicle 1 includes Pedestrians; 'Nil' shown as Not specified)",
-  },
-  { param: "Crash type", status: "Available in primary data" },
-  { param: "Time of day", status: "Not available in primary (use 2001–2014 bands on Time page)" },
-  { param: "Junction type", status: "Not available" },
-  { param: "Lighting condition", status: "Not available" },
-  { param: "Weather", status: "Not recorded (no bulk weather fetch run)" },
-  { param: "Severity class", status: "Not available (every crash is fatal; use fatality band)" },
+const PARAM_STATUS = [
+  { param: "Road type", ok: true, note: "National, State, Other" },
+  { param: "Victim's mode (Vehicle 1)", ok: true, note: "Incl. Pedestrians; Nil → Not specified" },
+  { param: "Striking object (Vehicle/Object 2)", ok: true, note: "As reported in articles" },
+  { param: "Crash type", ok: true, note: "Article categories" },
+  { param: "Time of day", ok: false, note: "See 2001–2014 on Time page" },
+  { param: "Junction type", ok: false, note: "Not in source" },
+  { param: "Lighting condition", ok: false, note: "Not in source" },
+  { param: "Weather", ok: false, note: "Not recorded" },
+  { param: "Severity class", ok: false, note: "Fatal only — use fatality band" },
 ];
 
 export function ConditionsPage({ filters }: ConditionsPageProps) {
@@ -78,7 +76,6 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
     };
   }, [filters]);
 
-  // Victim's mode / road user vs Striking Vehicle/Object heatmap (top 8 x top 8).
   const vehicleHeatmap = useMemo(() => {
     const v1Counts = new Map<string, number>();
     const v2Counts = new Map<string, number>();
@@ -113,7 +110,6 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
     return { topV1, topV2, z, peakPair, totalShown };
   }, [rows]);
 
-  // 100% stacked fatality-band shares for Million-plus cities vs All other places.
   const cityStacked = useMemo(() => {
     const groups = [
       { key: true, label: "Million-plus cities" },
@@ -143,7 +139,6 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
     return { labels: groups.map((g) => g.label), totals, series, finding };
   }, [rows]);
 
-  // Parallel Categories (parcats): preserves exact individual-crash Road Type -> Crash Type -> Fatality Band paths.
   const parcatsData = useMemo(() => {
     const validRows = rows.filter(
       (r) =>
@@ -175,17 +170,15 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
     );
     const bands = validRows.map((r) => formatFatalityBand(r.fatality_band));
 
-    // Encode band as 0 / 0.5 / 1 so ribbons use the exact exclusive fatality-band colours.
     const bandValues = validRows.map((r) =>
       r.fatality_band === "1" ? 0 : r.fatality_band === "2-3" ? 0.5 : 1
     );
 
-    // Dynamic 2-line finding: compare 4+ killed share for the largest crash type across NH vs OR (when both exist).
     const focusCt = topCtList[0] ?? "";
     const nhFocus = validRows.filter((r) => r.crash_type === focusCt && r.road_type === "NH");
     const orFocus = validRows.filter((r) => r.crash_type === focusCt && r.road_type === "OR");
-    const exclNote = excludedCount > 0 ? ` ${excludedCount} rows with missing values excluded.` : "";
-    let finding = `Exact record-level paths for all ${validRows.length.toLocaleString()} crashes (ribbon colour = fatality band).${exclNote}`;
+    const exclNote = excludedCount > 0 ? ` ${excludedCount} rows missing fields excluded.` : "";
+    let finding = `Exact record-level paths for ${validRows.length.toLocaleString()} crashes (ribbon colour = fatality band).${exclNote}`;
 
     if (focusCt && nhFocus.length >= 5 && orFocus.length >= 5) {
       const nh4Pct = ((nhFocus.filter((r) => r.fatality_band === "4+").length / nhFocus.length) * 100).toFixed(1);
@@ -213,14 +206,14 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
 
   if (loading) {
     return (
-      <section className="rounded-lg border p-8 text-center text-sm" style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)", color: "var(--text-muted)" }}>
-        Loading conditions and association tests...
+      <section className="analytics-card p-8 text-center text-sm" style={{ color: "var(--text-muted)" }}>
+        Loading conditions and association tests…
       </section>
     );
   }
   if (error || !dist || !assoc) {
     return (
-      <section role="alert" className="rounded-lg border p-6 text-sm" style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--status-warn)" }}>
+      <section role="alert" className="analytics-card p-6 text-sm" style={{ borderColor: "var(--status-warn)" }}>
         {error ?? "Unable to load conditions data."}
       </section>
     );
@@ -247,6 +240,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
       stat: `χ² = ${a.road_type_vs_fatality_band.chi2} (dof=${a.road_type_vs_fatality_band.dof})`,
       p: a.road_type_vs_fatality_band.p_display,
       effect: `Cramér's V = ${a.road_type_vs_fatality_band.cramers_v}`,
+      v: a.road_type_vs_fatality_band.cramers_v ?? 0,
       note: a.road_type_vs_fatality_band.interpretation ?? "",
     },
     {
@@ -255,6 +249,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
       stat: `χ² = ${a.crash_type_top8_vs_fatality_band.chi2} (dof=${a.crash_type_top8_vs_fatality_band.dof})`,
       p: a.crash_type_top8_vs_fatality_band.p_display,
       effect: `Cramér's V = ${a.crash_type_top8_vs_fatality_band.cramers_v}`,
+      v: a.crash_type_top8_vs_fatality_band.cramers_v ?? 0,
       note: a.crash_type_top8_vs_fatality_band.interpretation ?? "",
     },
     {
@@ -263,6 +258,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
       stat: `χ² = ${a.million_plus_vs_fatality_band.chi2} (dof=${a.million_plus_vs_fatality_band.dof})`,
       p: a.million_plus_vs_fatality_band.p_display,
       effect: `Cramér's V = ${a.million_plus_vs_fatality_band.cramers_v}`,
+      v: a.million_plus_vs_fatality_band.cramers_v ?? 0,
       note: a.million_plus_vs_fatality_band.interpretation ?? "",
     },
     {
@@ -273,6 +269,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
       effect: (a.road_type_vs_killed_kruskal.groups ?? [])
         .map((g) => `${formatRoadType(g.group)}: med ${g.median}`)
         .join(", "),
+      v: 0,
       note: a.road_type_vs_killed_kruskal.note ?? "",
     },
     {
@@ -283,9 +280,11 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
       effect: (a.day_type_vs_killed_mannwhitney.groups ?? [])
         .map((g) => `${g.group}: med ${g.median}`)
         .join(", "),
+      v: 0,
       note: a.day_type_vs_killed_mannwhitney.note ?? "",
     },
   ];
+  const strongestChi = [...assocRows].sort((x, y) => y.v - x.v)[0];
 
   const parcatsColorscale: Array<[number, string]> = [
     [0, colors.fatalityBand["1"]],
@@ -297,13 +296,12 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
   ];
 
   return (
-    <div className="space-y-4">
-      {/* Victim's mode / road user vs Striking object matrix */}
+    <div className="space-y-3.5">
       <ChartCard
         title="Victim's Mode / Road User vs Striking Vehicle / Object"
         finding={
           vehicleHeatmap.peakPair.count > 0
-            ? `Top pair: ${vehicleHeatmap.peakPair.v1} × ${vehicleHeatmap.peakPair.v2} (${vehicleHeatmap.peakPair.count.toLocaleString()} crashes). Shows top 8×8 categories (${vehicleHeatmap.totalShown.toLocaleString()} of ${n.toLocaleString()} rows).`
+            ? `Top pair: ${vehicleHeatmap.peakPair.v1} × ${vehicleHeatmap.peakPair.v2} (${vehicleHeatmap.peakPair.count.toLocaleString()} crashes). Covers top 8×8 (${vehicleHeatmap.totalShown.toLocaleString()} of ${n.toLocaleString()}).`
             : "No matching crashes in current view."
         }
         source={src}
@@ -312,7 +310,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
       >
         <PlotlyChart
           ariaLabel="Heatmap of victim's mode or road user versus striking vehicle or object"
-          height={310}
+          height={305}
           data={[
             {
               type: "heatmap",
@@ -332,7 +330,6 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         />
       </ChartCard>
 
-      {/* Parallel Categories (replaces Sankey): preserves exact individual-record 3-way paths */}
       {parcatsData && (
         <ChartCard
           title="Crash Paths: Road Type → Crash Type → Fatality Band"
@@ -340,7 +337,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
           source={src}
           years={yrs}
           recordCount={parcatsData.validCount}
-          hint="Hover ribbons for exact counts"
+          hint="Hover ribbons for counts"
         >
           <div className="mb-1.5 flex flex-wrap items-center gap-3 text-[11px]" style={{ color: "var(--text-muted)" }}>
             <span className="inline-flex items-center gap-1.5">
@@ -360,7 +357,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
             <div className="min-w-[780px]">
               <PlotlyChart
                 ariaLabel="Parallel categories diagram preserving exact road type, crash type, and fatality band paths per crash"
-                height={390}
+                height={385}
                 data={[
                   {
                     type: "parcats",
@@ -415,7 +412,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         >
           <PlotlyChart
             ariaLabel="Horizontal bar chart of victim's mode or road user categories including pedestrians"
-            height={260}
+            height={255}
             data={[
               {
                 type: "bar",
@@ -439,7 +436,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         >
           <PlotlyChart
             ariaLabel="Horizontal bar chart of Vehicle or Object 2 categories"
-            height={260}
+            height={255}
             data={[
               {
                 type: "bar",
@@ -460,10 +457,11 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
           source={src}
           years={yrs}
           recordCount={n}
+          tag="100% stacked"
         >
           <PlotlyChart
             ariaLabel="100% stacked bar chart of fatality bands for million-plus cities versus all other places"
-            height={230}
+            height={225}
             data={cityStacked.series.map((s) => ({
               type: "bar",
               name: formatFatalityBand(s.band),
@@ -506,12 +504,26 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         </ChartCard>
       </div>
 
-      {/* Association tests table */}
-      <section className="rounded-lg border p-4" style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)" }}>
-        <h3 className="text-sm font-semibold">Statistical Associations (Full Primary Dataset, n = {assoc.record_count.toLocaleString()})</h3>
-        <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>
-          All tests describe statistical <strong>associations, never causes</strong>. Very small p-values are shown as <code>p &lt; 0.001</code>. Source: {assoc.source} ({assoc.years}).
-        </p>
+      {/* Association tests table with highlight chip */}
+      <section className="analytics-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-[13.5px] font-semibold">
+              Statistical Associations (Full Dataset, n = {assoc.record_count.toLocaleString()})
+            </h3>
+            <p className="mt-0.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+              Associations only, never causes. Small values shown as <code>p &lt; 0.001</code>.
+            </p>
+          </div>
+          {strongestChi && strongestChi.v > 0 && (
+            <span
+              className="rounded-full px-2.5 py-1 text-[10.5px] font-semibold"
+              style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+            >
+              Largest effect: {strongestChi.effect}
+            </span>
+          )}
+        </div>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full border-collapse text-start text-xs">
             <thead>
@@ -531,9 +543,9 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
                     <div className="mt-0.5 text-[11px]" style={{ color: "var(--text-muted)" }}>{row.note}</div>
                   </td>
                   <td className="py-2 pe-3 whitespace-nowrap">{row.method}</td>
-                  <td className="py-2 pe-3 whitespace-nowrap">{row.stat}</td>
-                  <td className="py-2 pe-3 whitespace-nowrap font-medium">{row.p}</td>
-                  <td className="py-2">{row.effect}</td>
+                  <td className="py-2 pe-3 whitespace-nowrap tabular-nums">{row.stat}</td>
+                  <td className="py-2 pe-3 whitespace-nowrap font-semibold tabular-nums">{row.p}</td>
+                  <td className="py-2 tabular-nums">{row.effect}</td>
                 </tr>
               ))}
             </tbody>
@@ -541,14 +553,30 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         </div>
       </section>
 
-      <section className="rounded-lg border p-4" style={{ backgroundColor: "var(--surface-card)", borderColor: "var(--border-color)" }}>
-        <h3 className="text-sm font-semibold">Parameter Availability in Primary Data</h3>
-        <div className="mt-2 grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
-          {MISSING_PARAMS.map((item) => (
-            <div key={item.param} className="rounded border px-3 py-2" style={{ borderColor: "var(--border-color)" }}>
-              <strong>{item.param}:</strong>{" "}
-              <span style={{ color: item.status.startsWith("Not ") ? "var(--status-warn)" : "var(--text-muted)" }}>
-                {item.status}
+      {/* Compact Parameter Availability badge grid */}
+      <section className="analytics-card p-4">
+        <h3 className="text-[13.5px] font-semibold">Data Availability in News Reports</h3>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {PARAM_STATUS.map((item) => (
+            <div
+              key={item.param}
+              className="inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11.5px]"
+              style={{
+                borderColor: "var(--border-color)",
+                backgroundColor: item.ok ? "var(--status-ok-soft)" : "var(--status-warn-soft)",
+              }}
+              title={item.note}
+            >
+              <span
+                className="font-bold"
+                style={{ color: item.ok ? "var(--status-ok)" : "var(--status-warn)" }}
+                aria-hidden="true"
+              >
+                {item.ok ? "✓" : "–"}
+              </span>
+              <span className="font-medium">{item.param}</span>
+              <span className="hidden text-[10.5px] sm:inline" style={{ color: "var(--text-muted)" }}>
+                · {item.note}
               </span>
             </div>
           ))}

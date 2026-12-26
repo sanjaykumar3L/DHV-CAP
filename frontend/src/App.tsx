@@ -11,6 +11,7 @@ import {
 } from "./api/client";
 import { AboutDataPanel } from "./components/AboutDataPanel";
 import { FilterBar } from "./components/FilterBar";
+import { BrandMark, NavIcon } from "./components/Icons";
 import { ThemeSelect } from "./components/ThemeSelect";
 import { ConditionsPage } from "./pages/ConditionsPage";
 import { DataMethodsPage } from "./pages/DataMethodsPage";
@@ -28,8 +29,8 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: "overview", label: "Overview", usesPrimaryFilters: true },
-  { id: "time", label: "Time", usesPrimaryFilters: false },
   { id: "map", label: "Map", usesPrimaryFilters: true },
+  { id: "time", label: "Time", usesPrimaryFilters: false },
   { id: "conditions", label: "Conditions", usesPrimaryFilters: true },
   { id: "explore", label: "Explore", usesPrimaryFilters: true },
   { id: "evaluation-lab", label: "Evaluation Lab", usesPrimaryFilters: false },
@@ -96,9 +97,11 @@ export function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  const handlePageChange = (nextPage: string) => {
+  const handlePageChange = (nextPage: string, nextFilters?: PrimaryFilters) => {
+    const resolvedFilters = nextFilters ?? filters;
     setActiveId(nextPage);
-    writeUrlState(nextPage, filters);
+    if (nextFilters) setFilters(nextFilters);
+    writeUrlState(nextPage, resolvedFilters);
   };
 
   const handleFiltersChange = (nextFilters: PrimaryFilters) => {
@@ -116,36 +119,60 @@ export function App() {
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
       <aside
-        className="flex w-full shrink-0 flex-col border-b p-3 md:w-52 md:border-e md:border-b-0"
+        className="flex w-full shrink-0 flex-col border-b px-3 py-2.5 md:sticky md:top-0 md:h-dvh md:w-56 md:border-e md:border-b-0 md:px-3.5 md:py-4"
         style={{
           backgroundColor: "var(--surface-card)",
           borderColor: "var(--border-color)",
         }}
       >
-        <div className="mb-3">
-          <h1 className="text-sm font-bold leading-snug">Road Safety Analytics</h1>
-          <p className="mt-0.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
-            India &middot; Historical data
-          </p>
+        <div className="mb-2 flex items-center justify-between gap-2 md:mb-5">
+          <div className="flex items-center gap-2.5">
+            <span style={{ color: "var(--accent)" }}>
+              <BrandMark className="h-7 w-7" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-bold leading-tight tracking-tight">
+                Road Safety
+              </h1>
+              <p className="text-[10.5px] font-medium" style={{ color: "var(--text-muted)" }}>
+                India Analytics
+              </p>
+            </div>
+          </div>
+
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10.5px] font-medium md:hidden"
+            style={{
+              backgroundColor: health ? "var(--status-ok-soft)" : "var(--status-warn-soft)",
+              color: health ? "var(--status-ok)" : "var(--status-warn)",
+            }}
+          >
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: "currentColor" }}
+              aria-hidden="true"
+            />
+            {health ? "Live" : "Offline"}
+          </span>
         </div>
 
-        <nav aria-label="Primary" className="flex-1">
-          <ul className="flex flex-wrap gap-1 md:flex-col">
+        <nav aria-label="Primary" className="no-scrollbar -mx-1 overflow-x-auto md:mx-0 md:flex-1 md:overflow-visible">
+          <ul className="flex gap-1 px-1 md:flex-col md:gap-0.5 md:px-0">
             {NAV_ITEMS.map((item) => {
               const isCurrent = item.id === activeId;
               return (
-                <li key={item.id}>
+                <li key={item.id} className="shrink-0">
                   <button
                     type="button"
                     onClick={() => handlePageChange(item.id)}
                     aria-current={isCurrent ? "page" : undefined}
-                    className="w-full rounded px-2.5 py-1.5 text-start text-xs transition-colors hover:opacity-85 sm:text-sm"
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-xs font-medium whitespace-nowrap transition-colors hover:bg-[var(--surface-subtle)] md:py-2 md:text-[13px]"
                     style={{
-                      backgroundColor: isCurrent ? "var(--surface)" : "transparent",
-                      color: "var(--text-primary)",
+                      color: isCurrent ? "var(--accent)" : "var(--text-primary)",
                     }}
                   >
-                    {item.label}
+                    <NavIcon id={item.id} className="h-4 w-4 shrink-0 opacity-85" />
+                    <span>{item.label}</span>
                   </button>
                 </li>
               );
@@ -153,30 +180,50 @@ export function App() {
           </ul>
         </nav>
 
-        <div className="mt-3 space-y-2 border-t pt-3" style={{ borderColor: "var(--border-color)" }}>
+        <div
+          className="mt-2 hidden space-y-2.5 border-t pt-3 md:block"
+          style={{ borderColor: "var(--border-color)" }}
+        >
           <ThemeSelect />
-          <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-            Service:{" "}
-            <strong style={{ color: health ? "var(--status-ok)" : "var(--status-warn)" }}>
+          <div className="flex items-center justify-between text-[11px]">
+            <span style={{ color: "var(--text-muted)" }}>API status</span>
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-semibold"
+              style={{
+                backgroundColor: health ? "var(--status-ok-soft)" : "var(--status-warn-soft)",
+                color: health ? "var(--status-ok)" : "var(--status-warn)",
+              }}
+            >
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: "currentColor" }}
+                aria-hidden="true"
+              />
               {health ? "Ready" : "Offline"}
-            </strong>
-          </p>
+            </span>
+          </div>
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 px-3 py-3 sm:px-4 md:px-5 md:py-3">
-        <header className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold tracking-tight sm:text-xl">
-            {activeItem.label}
-          </h2>
+      <main className="min-w-0 flex-1 px-3 py-3 sm:px-5 md:px-6 md:py-4">
+        <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-lg font-bold tracking-tight sm:text-xl">
+              {activeItem.label}
+            </h2>
+          </div>
           <AboutDataPanel
-            source={summaryBadge.source}
-            years={summaryBadge.years}
-            recordCount={summaryBadge.recordCount}
-            flagged2021={summaryBadge.flagged2021}
-            possibleDuplicates={summaryBadge.possibleDuplicates}
-            hospitalPoliceLocations={summaryBadge.hospitalPoliceLocations}
-            stateMismatches={summaryBadge.stateMismatches}
+            source={summaryBadge.source ?? meta?.source}
+            years={summaryBadge.years ?? meta?.years}
+            recordCount={summaryBadge.recordCount ?? meta?.record_count}
+            flagged2021={summaryBadge.flagged2021 ?? meta?.flags.crashes_2021_flagged}
+            possibleDuplicates={summaryBadge.possibleDuplicates ?? meta?.flags.possible_duplicate_rows}
+            hospitalPoliceLocations={
+              summaryBadge.hospitalPoliceLocations ?? meta?.flags.proxy_location_rows_flagged
+            }
+            stateMismatches={
+              summaryBadge.stateMismatches ?? meta?.flags.spatial_state_mismatches_flagged
+            }
           />
         </header>
 
@@ -195,10 +242,19 @@ export function App() {
             onUpdateFilters={handleFiltersChange}
             onResetFilters={handleResetFilters}
             onSummaryMeta={setSummaryBadge}
+            onNavigate={handlePageChange}
           />
         )}
         {activeId === "time" && <TimePage />}
-        {activeId === "map" && <MapPage filters={filters} />}
+        {activeId === "map" && (
+          <MapPage
+            filters={filters}
+            onFilterState={(stateName) =>
+              handleFiltersChange({ ...filters, state: stateName })
+            }
+            onNavigate={handlePageChange}
+          />
+        )}
         {activeId === "conditions" && <ConditionsPage filters={filters} />}
         {activeId === "explore" && <ExplorePage filters={filters} />}
         {activeId === "data-methods" && <DataMethodsPage />}

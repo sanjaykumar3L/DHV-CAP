@@ -10,6 +10,7 @@ import {
 } from "../api/client";
 import { PlotlyChart } from "../charts/PlotlyChart";
 import { ChartCard } from "../components/ChartCard";
+import { KpiIcon } from "../components/Icons";
 import { useResolvedTheme } from "../components/ThemeSelect";
 import {
   formatFatalityBand,
@@ -40,6 +41,7 @@ interface OverviewPageProps {
   onUpdateFilters: (next: PrimaryFilters) => void;
   onResetFilters: () => void;
   onSummaryMeta?: (meta: SummaryBadgeMeta) => void;
+  onNavigate?: (pageId: string) => void;
 }
 
 export function OverviewPage({
@@ -47,6 +49,7 @@ export function OverviewPage({
   onUpdateFilters,
   onResetFilters,
   onSummaryMeta,
+  onNavigate,
 }: OverviewPageProps) {
   const [summaryData, setSummaryData] = useState<SummaryResponse | null>(null);
   const [distData, setDistData] = useState<DistributionsResponse | null>(null);
@@ -117,30 +120,15 @@ export function OverviewPage({
 
   if (loading) {
     return (
-      <section
-        aria-live="polite"
-        className="rounded-lg border p-8 text-center text-sm"
-        style={{
-          backgroundColor: "var(--surface-card)",
-          borderColor: "var(--border-color)",
-          color: "var(--text-muted)",
-        }}
-      >
-        Loading overview metrics and charts...
+      <section aria-live="polite" className="analytics-card p-8 text-center text-sm" style={{ color: "var(--text-muted)" }}>
+        Loading overview metrics and charts…
       </section>
     );
   }
 
   if (error) {
     return (
-      <section
-        role="alert"
-        className="rounded-lg border p-6"
-        style={{
-          backgroundColor: "var(--surface-card)",
-          borderColor: "var(--status-warn)",
-        }}
-      >
+      <section role="alert" className="analytics-card p-6" style={{ borderColor: "var(--status-warn)" }}>
         <h3 className="text-sm font-semibold" style={{ color: "var(--status-warn)" }}>
           Unable to load Overview data
         </h3>
@@ -148,7 +136,7 @@ export function OverviewPage({
         <button
           type="button"
           onClick={onResetFilters}
-          className="mt-3 rounded border px-3 py-1.5 text-xs font-medium"
+          className="mt-3 rounded-lg border px-3 py-1.5 text-xs font-medium"
           style={{ borderColor: "var(--border-color)" }}
         >
           Reset filters and retry
@@ -169,22 +157,16 @@ export function OverviewPage({
 
   if (n === 0) {
     return (
-      <section
-        className="rounded-lg border p-8 text-center"
-        style={{
-          backgroundColor: "var(--surface-card)",
-          borderColor: "var(--border-color)",
-        }}
-      >
+      <section className="analytics-card p-8 text-center">
         <h3 className="text-base font-semibold">No matching crashes</h3>
         <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>
-          0 records match the current filters in {src} ({yrs}).
+          0 records match the current filters ({yrs}).
         </p>
         <button
           type="button"
           onClick={onResetFilters}
-          className="mt-4 rounded border px-3 py-1.5 text-sm font-medium"
-          style={{ borderColor: "var(--accent)", color: "var(--accent)" }}
+          className="mt-4 rounded-lg border px-3 py-1.5 text-sm font-medium"
+          style={{ borderColor: "var(--accent)", backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
         >
           Reset filters
         </button>
@@ -210,62 +192,86 @@ export function OverviewPage({
     onUpdateFilters({ ...filters, [key]: nextVal });
   };
 
+  const singleDeathPct = s.crashes > 0
+    ? ((crashRows.filter((r) => r.fatality_band === "1").length / s.crashes) * 100).toFixed(1)
+    : "0.0";
+  const injuredRatio = s.total_killed > 0 ? (s.total_injured / s.total_killed).toFixed(2) : "n/a";
+
   const kpiCards = [
     {
       label: "Reported fatal crashes",
       value: s.crashes.toLocaleString(),
+      sub: `${singleDeathPct}% single-death`,
       accent: colors.crashes,
+      icon: "crashes" as const,
     },
     {
       label: "Total killed",
       value: s.total_killed.toLocaleString(),
+      sub: `Avg ${s.mean_killed_per_crash ?? "n/a"} / crash`,
       accent: colors.tertiary,
+      icon: "killed" as const,
     },
     {
       label: "Total injured",
       value: s.total_injured.toLocaleString(),
+      sub: `${injuredRatio}× killed`,
       accent: colors.secondary,
+      icon: "injured" as const,
     },
     {
       label: "Median killed / crash",
       value: String(s.median_killed_per_crash ?? "n/a"),
-      sub: `Mean ${s.mean_killed_per_crash ?? "n/a"} · Max ${s.max_killed_single_crash ?? "n/a"}`,
+      sub: `Max ${s.max_killed_single_crash ?? "n/a"} in one crash`,
       accent: colors.tertiary,
+      icon: "median" as const,
     },
   ];
 
+  const mapLink = onNavigate ? (
+    <button
+      type="button"
+      onClick={() => onNavigate("map")}
+      className="rounded-md px-2 py-0.5 text-[10.5px] font-semibold hover:underline"
+      style={{ color: "var(--accent)", backgroundColor: "var(--accent-soft)" }}
+    >
+      Explore map →
+    </button>
+  ) : undefined;
+
   return (
     <div className="space-y-3">
-      {/* Compact headline KPI strip — fits above the fold with first 2 charts at 1366x768 */}
+      {/* Upgraded KPI strip — fits above the fold with first 2 charts at 1366x768 */}
       <section aria-label="Headline figures" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         {kpiCards.map((kpi) => (
-          <div
-            key={kpi.label}
-            className="rounded-lg border border-s-4 px-3 py-2"
-            style={{
-              backgroundColor: "var(--surface-card)",
-              borderColor: "var(--border-color)",
-              borderInlineStartColor: kpi.accent,
-            }}
-          >
-            <p className="text-[11px] leading-tight" style={{ color: "var(--text-muted)" }}>
-              {kpi.label}
-            </p>
-            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
-              <p className="text-xl font-bold tabular-nums leading-tight sm:text-2xl">
-                {kpi.value}
+          <div key={kpi.label} className="analytics-card flex items-start justify-between gap-2 px-3 py-2.5 sm:px-3.5">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium leading-tight" style={{ color: "var(--text-muted)" }}>
+                {kpi.label}
               </p>
-              {kpi.sub && (
-                <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                  {kpi.sub}
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+                <p className="text-xl font-bold tabular-nums leading-tight tracking-tight sm:text-2xl">
+                  {kpi.value}
                 </p>
-              )}
+              </div>
+              <p className="mt-0.5 text-[10.5px] tabular-nums" style={{ color: "var(--text-muted)" }}>
+                {kpi.sub}
+              </p>
             </div>
+            <span
+              className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:flex"
+              style={{
+                backgroundColor: `color-mix(in srgb, ${kpi.accent} 14%, transparent)`,
+                color: kpi.accent,
+              }}
+            >
+              <KpiIcon kind={kpi.icon} />
+            </span>
           </div>
         ))}
       </section>
 
-      {/* First row: Fatality Band + Road Type — fully visible on 1366x768 without scrolling */}
+      {/* First row: Fatality Band + Road Type */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ChartCard
           title="Fatality Band (Magnitude, Not Severity Class)"
@@ -273,7 +279,8 @@ export function OverviewPage({
           source={src}
           years={yrs}
           recordCount={n}
-          hint="Click a bar to filter"
+          tag="Fatal only"
+          hint="Click bar"
         >
           <PlotlyChart
             ariaLabel="Bar chart of fatal crashes by fatality band"
@@ -315,7 +322,8 @@ export function OverviewPage({
           source={src}
           years={yrs}
           recordCount={n}
-          hint="Click a bar to filter"
+          tag="No exposure data"
+          hint="Click bar"
         >
           <PlotlyChart
             ariaLabel="Bar chart of fatal crashes by road type"
@@ -346,18 +354,19 @@ export function OverviewPage({
         </ChartCard>
       </div>
 
-      {/* State Treemap (overall share across all states/UTs in current view) */}
+      {/* State Treemap */}
       <ChartCard
         title="State Share Treemap — All States & UTs (Reported Crashes, Not Risk)"
         finding={stateReportsFinding(crashRows, "treemap")}
         source={src}
         years={yrs}
         recordCount={n}
-        hint="Overall share · click to filter"
+        tag="Not road risk"
+        action={mapLink}
       >
         <PlotlyChart
           ariaLabel="Treemap of reported fatal crashes across all states and union territories"
-          height={290}
+          height={285}
           onBarClick={(lbl) => toggleFilter("state", lbl)}
           data={[
             {
@@ -387,7 +396,7 @@ export function OverviewPage({
         />
       </ChartCard>
 
-      {/* Secondary row: Top States + Top Crash Types */}
+      {/* Secondary row: Top 10 States + Top Crash Types */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ChartCard
           title="Top 10 States — Ranked Count (Reported Crashes, Not Risk)"
@@ -395,11 +404,12 @@ export function OverviewPage({
           source={src}
           years={yrs}
           recordCount={n}
-          hint="Ranked comparison · click to filter"
+          tag="Ranked count"
+          hint="Click bar"
         >
           <PlotlyChart
             ariaLabel="Horizontal bar chart of top states by reported fatal crashes"
-            height={260}
+            height={255}
             onBarClick={(lbl) => toggleFilter("state", lbl)}
             data={[
               {
@@ -428,15 +438,27 @@ export function OverviewPage({
           finding={topCategoryFinding(
             crashItems,
             "crash type",
-            "Labels follow article descriptions; not official police codes."
+            "Article descriptions, not police codes."
           )}
           source={src}
           years={yrs}
           recordCount={n}
+          action={
+            onNavigate ? (
+              <button
+                type="button"
+                onClick={() => onNavigate("conditions")}
+                className="rounded-md px-2 py-0.5 text-[10.5px] font-semibold hover:underline"
+                style={{ color: "var(--accent)", backgroundColor: "var(--accent-soft)" }}
+              >
+                Conditions →
+              </button>
+            ) : undefined
+          }
         >
           <PlotlyChart
             ariaLabel="Horizontal bar chart of top crash types"
-            height={260}
+            height={255}
             data={[
               {
                 type: "bar",
@@ -461,10 +483,11 @@ export function OverviewPage({
         source={src}
         years={yrs}
         recordCount={n}
+        tag="Not traffic-adjusted"
       >
         <PlotlyChart
           ariaLabel="Bar chart of reported fatal crashes by weekday"
-          height={230}
+          height={225}
           data={[
             {
               type: "bar",

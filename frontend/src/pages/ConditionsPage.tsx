@@ -10,6 +10,7 @@ import {
 } from "../api/client";
 import { PlotlyChart } from "../charts/PlotlyChart";
 import { ChartCard } from "../components/ChartCard";
+import { RoadEntityIcon } from "../components/Icons";
 import { useResolvedTheme } from "../components/ThemeSelect";
 import {
   formatFatalityBand,
@@ -23,6 +24,11 @@ import {
   strikingObjectFinding,
   victimModeFinding,
 } from "../utils/findings";
+import {
+  getRoadEntityIconKey,
+  VIRIDIS_GRADIENT_CSS,
+  viridisCellStyle,
+} from "../utils/heatmap";
 
 interface ConditionsPageProps {
   filters: PrimaryFilters;
@@ -46,6 +52,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
   const [rows, setRows] = useState<CrashFeatureProperties[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activeCell, setActiveCell] = useState<{ v1: string; v2: string; count: number } | null>(null);
   const theme = useResolvedTheme();
   const colors = getSemanticColors(theme);
 
@@ -307,27 +314,170 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         source={src}
         years={yrs}
         recordCount={n}
+        hint="Icons + counts in every cell"
       >
-        <PlotlyChart
-          ariaLabel="Heatmap of victim's mode or road user versus striking vehicle or object"
-          height={305}
-          data={[
-            {
-              type: "heatmap",
-              x: vehicleHeatmap.topV2,
-              y: vehicleHeatmap.topV1,
-              z: vehicleHeatmap.z,
-              colorscale: "Viridis",
-              colorbar: { title: { text: "Crashes" } },
-              hovertemplate: "Victim's mode: %{y}<br>Other: %{x}<br>Crashes: %{z:,}<extra></extra>",
-            } as Plotly.Data,
-          ]}
-          layout={{
-            margin: { l: 130, r: 40, t: 10, b: 64 },
-            xaxis: { type: "category", tickangle: -20, title: { text: "Striking vehicle / object" } },
-            yaxis: { type: "category", autorange: "reversed", title: { text: "Victim's mode / road user" } },
-          }}
-        />
+        {vehicleHeatmap.topV1.length === 0 || vehicleHeatmap.topV2.length === 0 ? (
+          <p className="py-8 text-center text-xs" style={{ color: "var(--text-muted)" }}>
+            No matching crashes in current view.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px]"
+              style={{
+                backgroundColor: "var(--surface-subtle)",
+                borderColor: "var(--border-color)",
+                color: "var(--text-muted)",
+              }}
+            >
+              <div className="flex min-h-[18px] items-center gap-1.5">
+                {activeCell ? (
+                  <>
+                    <RoadEntityIcon kind={getRoadEntityIconKey(activeCell.v1)} className="h-3.5 w-3.5" />
+                    <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                      {activeCell.v1}
+                    </span>
+                    <span aria-hidden="true">×</span>
+                    <RoadEntityIcon kind={getRoadEntityIconKey(activeCell.v2)} className="h-3.5 w-3.5" />
+                    <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                      {activeCell.v2}
+                    </span>
+                    <span>:</span>
+                    <span className="font-semibold tabular-nums" style={{ color: "var(--text-primary)" }}>
+                      {activeCell.count.toLocaleString()} crashes
+                    </span>
+                    <span className="tabular-nums">
+                      ({n > 0 ? ((activeCell.count / n) * 100).toFixed(1) : "0.0"}% of view)
+                    </span>
+                  </>
+                ) : (
+                  <span>Hover or focus any cell for share of current view.</span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="tabular-nums">0</span>
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2.5 w-24 rounded-full border"
+                  style={{
+                    backgroundImage: VIRIDIS_GRADIENT_CSS,
+                    borderColor: "var(--border-color)",
+                  }}
+                />
+                <span className="font-medium tabular-nums" style={{ color: "var(--text-primary)" }}>
+                  {vehicleHeatmap.peakPair.count.toLocaleString()} crashes
+                </span>
+              </div>
+            </div>
+
+            <div
+              role="region"
+              tabIndex={0}
+              aria-label="Heatmap table of victim's mode or road user versus striking vehicle or object"
+              className="overflow-x-auto rounded-lg focus:outline-none focus-visible:ring-2"
+              style={{ borderColor: "var(--border-color)" }}
+            >
+              <table className="w-full min-w-[680px] border-separate border-spacing-[3px] text-[11.5px]">
+                <thead>
+                  <tr>
+                    <th
+                      scope="col"
+                      className="sticky start-0 z-10 w-[148px] whitespace-nowrap px-2 pb-1.5 text-start align-bottom text-[10.5px] font-semibold"
+                      style={{ backgroundColor: "var(--surface-card)", color: "var(--text-muted)" }}
+                    >
+                      Victim ↓ · Other →
+                    </th>
+                    {vehicleHeatmap.topV2.map((colLabel) => (
+                      <th
+                        key={colLabel}
+                        scope="col"
+                        className="w-[10.5%] px-1 pb-1.5 align-bottom font-medium"
+                        style={{ color: "var(--text-primary)" }}
+                      >
+                        <div className="flex flex-col items-center gap-1 text-center">
+                          <span
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border"
+                            style={{
+                              backgroundColor: "var(--surface-subtle)",
+                              borderColor: "var(--border-color)",
+                              color: "var(--text-primary)",
+                            }}
+                          >
+                            <RoadEntityIcon kind={getRoadEntityIconKey(colLabel)} className="h-4 w-4" />
+                          </span>
+                          <span className="text-[10.5px] leading-tight">{colLabel}</span>
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {vehicleHeatmap.topV1.map((rowLabel, rIdx) => (
+                    <tr key={rowLabel}>
+                      <th
+                        scope="row"
+                        className="sticky start-0 z-10 px-1.5 py-0.5 text-start font-medium"
+                        style={{ backgroundColor: "var(--surface-card)", color: "var(--text-primary)" }}
+                      >
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          <span
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
+                            style={{
+                              backgroundColor: "var(--surface-subtle)",
+                              borderColor: "var(--border-color)",
+                              color: "var(--text-primary)",
+                            }}
+                          >
+                            <RoadEntityIcon kind={getRoadEntityIconKey(rowLabel)} className="h-3.5 w-3.5" />
+                          </span>
+                          <span className="text-[11.5px]">{rowLabel}</span>
+                        </div>
+                      </th>
+                      {vehicleHeatmap.topV2.map((colLabel, cIdx) => {
+                        const val = vehicleHeatmap.z[rIdx][cIdx];
+                        const cellStyle = viridisCellStyle(val, vehicleHeatmap.peakPair.count);
+                        const isActive =
+                          activeCell?.v1 === rowLabel && activeCell?.v2 === colLabel;
+                        const isPeak =
+                          val > 0 &&
+                          rowLabel === vehicleHeatmap.peakPair.v1 &&
+                          colLabel === vehicleHeatmap.peakPair.v2;
+                        const pct = n > 0 ? ((val / n) * 100).toFixed(1) : "0.0";
+                        return (
+                          <td key={`${rowLabel}-${colLabel}`} className="p-0">
+                            <button
+                              type="button"
+                              onMouseEnter={() => setActiveCell({ v1: rowLabel, v2: colLabel, count: val })}
+                              onMouseLeave={() => setActiveCell(null)}
+                              onFocus={() => setActiveCell({ v1: rowLabel, v2: colLabel, count: val })}
+                              onBlur={() => setActiveCell(null)}
+                              title={`${rowLabel} × ${colLabel}: ${val.toLocaleString()} crashes (${pct}% of view)`}
+                              aria-label={`${rowLabel} with ${colLabel}: ${val.toLocaleString()} crashes`}
+                              className="flex h-8 w-full cursor-default items-center justify-center rounded-[5px] text-[11px] font-semibold tabular-nums transition-transform focus:outline-none focus-visible:ring-2"
+                              style={{
+                                backgroundColor: cellStyle.backgroundColor,
+                                color: cellStyle.color,
+                                opacity: val === 0 ? 0.55 : 1,
+                                boxShadow: isActive
+                                  ? `0 0 0 2px var(--accent)`
+                                  : isPeak
+                                    ? `inset 0 0 0 1.5px rgba(15, 23, 42, 0.55)`
+                                    : undefined,
+                                transform: isActive ? "scale(1.03)" : undefined,
+                              }}
+                            >
+                              {val.toLocaleString()}
+                            </button>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </ChartCard>
 
       {parcatsData && (
@@ -410,21 +560,56 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
           years={yrs}
           recordCount={n}
         >
-          <PlotlyChart
-            ariaLabel="Horizontal bar chart of victim's mode or road user categories including pedestrians"
-            height={255}
-            data={[
-              {
-                type: "bar",
-                orientation: "h",
-                y: [...v1].reverse().map((i) => i.label),
-                x: [...v1].reverse().map((i) => i.count),
-                marker: { color: colors.crashes },
-                hovertemplate: "%{y}: %{x:,} crashes<extra></extra>",
-              },
-            ]}
-            layout={{ margin: { l: 130, r: 16, t: 10, b: 36 }, xaxis: { title: { text: "Crashes" } } }}
-          />
+          {v1.length === 0 ? (
+            <p className="py-8 text-center text-xs" style={{ color: "var(--text-muted)" }}>
+              No matching records.
+            </p>
+          ) : (
+            <ul aria-label="Horizontal bar chart of victim's mode or road user categories including pedestrians" className="space-y-2 py-1">
+              {(() => {
+                const maxV1 = Math.max(...v1.map((x) => x.count), 1);
+                return v1.map((item) => {
+                  const widthPct = Math.max(0, Math.min(100, (item.count / maxV1) * 100));
+                  return (
+                    <li
+                      key={item.label}
+                      className="grid grid-cols-[minmax(128px,162px)_1fr_auto] items-center gap-2.5 text-[11.5px]"
+                      title={`${item.label}: ${item.count.toLocaleString()} crashes (${item.share_pct}%)`}
+                    >
+                      <span className="flex items-center gap-2 font-medium leading-tight" style={{ color: "var(--text-primary)" }}>
+                        <span
+                          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
+                          style={{
+                            backgroundColor: "var(--surface-subtle)",
+                            borderColor: "var(--border-color)",
+                            color: colors.crashes,
+                          }}
+                        >
+                          <RoadEntityIcon kind={getRoadEntityIconKey(item.label)} className="h-3.5 w-3.5" />
+                        </span>
+                        <span>{item.label}</span>
+                      </span>
+                      <span
+                        className="h-5 w-full overflow-hidden rounded-md"
+                        style={{ backgroundColor: "var(--surface-subtle)" }}
+                      >
+                        <span
+                          className="block h-full rounded-md transition-[width] duration-300"
+                          style={{ width: `${widthPct}%`, backgroundColor: colors.crashes }}
+                        />
+                      </span>
+                      <span className="min-w-[96px] whitespace-nowrap text-end tabular-nums" style={{ color: "var(--text-primary)" }}>
+                        <span className="font-semibold">{item.count.toLocaleString()}</span>{" "}
+                        <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                          ({item.share_pct}%)
+                        </span>
+                      </span>
+                    </li>
+                  );
+                });
+              })()}
+            </ul>
+          )}
         </ChartCard>
 
         <ChartCard
@@ -434,21 +619,56 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
           years={yrs}
           recordCount={n}
         >
-          <PlotlyChart
-            ariaLabel="Horizontal bar chart of Vehicle or Object 2 categories"
-            height={255}
-            data={[
-              {
-                type: "bar",
-                orientation: "h",
-                y: [...v2].reverse().map((i) => i.label),
-                x: [...v2].reverse().map((i) => i.count),
-                marker: { color: colors.secondary },
-                hovertemplate: "%{y}: %{x:,} crashes<extra></extra>",
-              },
-            ]}
-            layout={{ margin: { l: 130, r: 16, t: 10, b: 36 }, xaxis: { title: { text: "Crashes" } } }}
-          />
+          {v2.length === 0 ? (
+            <p className="py-8 text-center text-xs" style={{ color: "var(--text-muted)" }}>
+              No matching records.
+            </p>
+          ) : (
+            <ul aria-label="Horizontal bar chart of Vehicle or Object 2 categories" className="space-y-2 py-1">
+              {(() => {
+                const maxV2 = Math.max(...v2.map((x) => x.count), 1);
+                return v2.map((item) => {
+                  const widthPct = Math.max(0, Math.min(100, (item.count / maxV2) * 100));
+                  return (
+                    <li
+                      key={item.label}
+                      className="grid grid-cols-[minmax(128px,162px)_1fr_auto] items-center gap-2.5 text-[11.5px]"
+                      title={`${item.label}: ${item.count.toLocaleString()} crashes (${item.share_pct}%)`}
+                    >
+                      <span className="flex items-center gap-2 font-medium leading-tight" style={{ color: "var(--text-primary)" }}>
+                        <span
+                          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
+                          style={{
+                            backgroundColor: "var(--surface-subtle)",
+                            borderColor: "var(--border-color)",
+                            color: colors.secondary,
+                          }}
+                        >
+                          <RoadEntityIcon kind={getRoadEntityIconKey(item.label)} className="h-3.5 w-3.5" />
+                        </span>
+                        <span>{item.label}</span>
+                      </span>
+                      <span
+                        className="h-5 w-full overflow-hidden rounded-md"
+                        style={{ backgroundColor: "var(--surface-subtle)" }}
+                      >
+                        <span
+                          className="block h-full rounded-md transition-[width] duration-300"
+                          style={{ width: `${widthPct}%`, backgroundColor: colors.secondary }}
+                        />
+                      </span>
+                      <span className="min-w-[96px] whitespace-nowrap text-end tabular-nums" style={{ color: "var(--text-primary)" }}>
+                        <span className="font-semibold">{item.count.toLocaleString()}</span>{" "}
+                        <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                          ({item.share_pct}%)
+                        </span>
+                      </span>
+                    </li>
+                  );
+                });
+              })()}
+            </ul>
+          )}
         </ChartCard>
 
         <ChartCard

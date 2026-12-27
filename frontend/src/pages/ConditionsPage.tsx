@@ -11,6 +11,7 @@ import {
 import { PlotlyChart } from "../charts/PlotlyChart";
 import { ChartCard } from "../components/ChartCard";
 import { RoadEntityIcon } from "../components/Icons";
+import { MorthConditionsSection } from "../components/Morth2025Sections";
 import { useResolvedTheme } from "../components/ThemeSelect";
 import {
   formatFatalityBand,
@@ -802,6 +803,9 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
           ))}
         </div>
       </section>
+
+      {/* Separate Official MoRTH 2025 Safety Factors */}
+      <MorthConditionsSection />
     </div>
   );
 }

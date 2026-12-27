@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { fetchTrends, type TrendsResponse } from "../api/client";
 import { PlotlyChart } from "../charts/PlotlyChart";
 import { ChartCard } from "../components/ChartCard";
+import { MorthTimeSection } from "../components/Morth2025Sections";
 import { useResolvedTheme } from "../components/ThemeSelect";
 import {
   formatMonthName,
@@ -99,7 +100,7 @@ export function TimePage() {
       {/* Compact dataset separator + quick-jump pills */}
       <div className="analytics-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
         <span style={{ color: "var(--text-muted)" }}>
-          <strong style={{ color: "var(--text-primary)" }}>3 separate sources</strong> — never merged into one trend.
+          <strong style={{ color: "var(--text-primary)" }}>4 separate sources</strong> — never merged into one trend.
         </span>
         <div className="flex flex-wrap gap-1.5">
           <button
@@ -125,6 +126,14 @@ export function TimePage() {
             style={{ borderColor: colors.secondary, color: colors.secondary }}
           >
             State 2001–14
+          </button>
+          <button
+            type="button"
+            onClick={() => jumpTo("sec-morth-time")}
+            className="rounded-full border px-2.5 py-1 text-[11px] font-medium hover:opacity-85"
+            style={{ borderColor: "var(--status-ok)", color: "var(--status-ok)" }}
+          >
+            Official 1970–2025
           </button>
         </div>
       </div>
@@ -455,6 +464,9 @@ export function TimePage() {
           />
         </ChartCard>
       </section>
+
+      {/* SECTION 4: Official MoRTH 2025 */}
+      <MorthTimeSection />
     </div>
   );
 }

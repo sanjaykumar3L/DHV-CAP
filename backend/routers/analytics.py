@@ -619,3 +619,43 @@ def export_evaluations_csv() -> StreamingResponse:
             "X-Record-Count": str(row_count),
         },
     )
+
+
+@router.get("/morth2025")
+def get_morth_2025(
+    section: Literal["states", "safety", "time", "monthly", "trends", "cities"] | None = None,
+) -> dict[str, Any]:
+    """Return verified official MoRTH 'Road Accidents in India 2025' data (never merged with primary)."""
+    try:
+        payload = store.load_morth_2025()
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="morth_2025.json not found. Run: python -m pipeline.morth_2025",
+        ) from exc
+
+    if section is None:
+        return payload
+
+    section_key_map = {
+        "states": "states",
+        "safety": "safety",
+        "time": "time_of_day",
+        "monthly": "monthly",
+        "trends": "trends",
+        "cities": "cities",
+    }
+    data_key = section_key_map[section]
+    section_data = payload[data_key]
+    return {
+        "source": payload["source"],
+        "years": payload["years"],
+        "record_count": payload["record_count"][data_key if data_key != "safety" else "safety_factors"]
+        if data_key in ("states", "safety", "time_of_day", "monthly")
+        else len(section_data),
+        "section": section,
+        "metadata": payload["metadata"],
+        "limitations": payload["limitations"],
+        "data": section_data,
+        **({"reporting_bias_benchmark": payload["reporting_bias_benchmark"]} if section == "cities" else {}),
+    }

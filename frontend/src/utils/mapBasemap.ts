@@ -631,6 +631,7 @@ export function buildOpenStreetMapUrl(lat: number, lon: number, zoom = 15): stri
 /** Shorten verbose dataset source strings for crisp per-card footers. */
 export function shortenSourceLabel(source: string): string {
   const s = source.toLowerCase();
+  if (s.includes("morth") && s.includes("2025")) return "Official MoRTH 2025";
   if (s.includes("news crashes")) return "News reports";
   if (s.includes("ra2019")) return "Official RA2019";
   if (s.includes("road_accidents_india")) return "Official national";

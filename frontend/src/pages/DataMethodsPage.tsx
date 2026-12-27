@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { fetchQuality, type QualityResponse } from "../api/client";
+import { MorthDataMethodsTab } from "../components/Morth2025Sections";
 
-type AuditTab = "duplicates" | "mismatches" | "proxy";
+type AuditTab = "duplicates" | "mismatches" | "proxy" | "morth2025";
 
 export function DataMethodsPage() {
   const [data, setData] = useState<QualityResponse | null>(null);
@@ -117,6 +118,7 @@ export function DataMethodsPage() {
                 ["duplicates", "Duplicates Before / After"],
                 ["mismatches", `Border Mismatches (${sp.mismatches.length})`],
                 ["proxy", `Hospital / Police (${proxy.count})`],
+                ["morth2025", "MoRTH 2025 (Official)"],
               ] as Array<[AuditTab, string]>
             ).map(([id, label]) => (
               <button
@@ -235,6 +237,8 @@ export function DataMethodsPage() {
             </div>
           </div>
         )}
+
+        {tab === "morth2025" && <MorthDataMethodsTab />}
       </section>
     </div>
   );

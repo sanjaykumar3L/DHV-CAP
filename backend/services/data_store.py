@@ -84,6 +84,10 @@ class DataStore:
             self._json_cache[key] = _load_json(base / filename)
         return self._json_cache[key]
 
+    def load_morth_2025(self) -> dict[str, Any]:
+        """Load precomputed official MoRTH 2025 JSON (strictly separate from primary data)."""
+        return self.get_json("morth_2025.json")
+
     def _ensure_duckdb(self) -> duckdb.DuckDBPyConnection:
         """Load cleaned primary GeoParquet once into an in-memory DuckDB table (thread-safe)."""
         if self._con is not None:

@@ -8,6 +8,7 @@ interface PlotlyChartProps {
   ariaLabel: string;
   height?: number;
   onBarClick?: (label: string) => void;
+  onSegmentClick?: (seriesName: string) => void;
 }
 
 export function PlotlyChart({
@@ -16,6 +17,7 @@ export function PlotlyChart({
   ariaLabel,
   height = 250,
   onBarClick,
+  onSegmentClick,
 }: PlotlyChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const theme = useResolvedTheme();
@@ -57,6 +59,16 @@ export function PlotlyChart({
         automargin: true,
         ...(layout.yaxis ?? {}),
       },
+      ...(layout.yaxis2
+        ? {
+            yaxis2: {
+              gridcolor: gridColor,
+              zerolinecolor: gridColor,
+              automargin: true,
+              ...layout.yaxis2,
+            },
+          }
+        : {}),
     };
 
     const config: Partial<Plotly.Config> = {
@@ -67,14 +79,29 @@ export function PlotlyChart({
     Plotly.react(el, data, mergedLayout, config);
 
     const plotEl = el as HTMLDivElement & {
-      on?: (event: string, cb: (ev: { points?: Array<{ x?: unknown; y?: unknown; label?: unknown }> }) => void) => void;
+      on?: (
+        event: string,
+        cb: (ev: {
+          points?: Array<{
+            x?: unknown;
+            y?: unknown;
+            label?: unknown;
+            data?: { name?: string };
+          }>;
+        }) => void
+      ) => void;
       removeAllListeners?: (event: string) => void;
     };
-    if (onBarClick && typeof plotEl.on === "function") {
+    if ((onBarClick || onSegmentClick) && typeof plotEl.on === "function") {
       plotEl.removeAllListeners?.("plotly_click");
       plotEl.on("plotly_click", (ev) => {
         const pt = ev.points?.[0];
         if (!pt) return;
+        if (onSegmentClick && pt.data?.name) {
+          onSegmentClick(String(pt.data.name));
+          return;
+        }
+        if (!onBarClick) return;
         const firstTrace = data[0] as { type?: string; orientation?: string } | undefined;
         const raw =
           firstTrace?.type === "treemap"
@@ -99,7 +126,7 @@ export function PlotlyChart({
       observer.disconnect();
       plotEl.removeAllListeners?.("plotly_click");
     };
-  }, [data, layout, height, theme, onBarClick]);
+  }, [data, layout, height, theme, onBarClick, onSegmentClick]);
 
   useEffect(() => {
     const el = containerRef.current;

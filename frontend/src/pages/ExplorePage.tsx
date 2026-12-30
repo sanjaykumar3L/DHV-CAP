@@ -9,6 +9,7 @@ import {
   formatVictimMode,
   getSemanticColors,
 } from "../utils/display";
+import { categoryShareTitle, groupSecondVarCategories, rankedTopTitle } from "../utils/findings";
 
 interface ExplorePageProps {
   filters: PrimaryFilters;
@@ -32,10 +33,10 @@ const VARIABLES: VariableSpec[] = [
   { id: "injured", label: "Injured (count)", type: "numeric" },
 ];
 
-type ChartType = "bar" | "histogram" | "box" | "grouped_bar" | "heatmap" | "scatter";
+type ChartType = "bar" | "histogram" | "box" | "stacked_pct" | "grouped_bar" | "heatmap" | "scatter";
 
 const PRESETS: Array<{ label: string; x: string; y: string; chart: ChartType }> = [
-  { label: "Road × Fatality", x: "road_type", y: "fatality_band", chart: "grouped_bar" },
+  { label: "Road × Fatality", x: "road_type", y: "fatality_band", chart: "stacked_pct" },
   { label: "Mode × Killed", x: "vehicle_1", y: "killed", chart: "box" },
   { label: "Crash × Weekday", x: "crash_type", y: "crash_weekday", chart: "heatmap" },
   { label: "Killed vs Injured", x: "killed", y: "injured", chart: "scatter" },
@@ -52,7 +53,8 @@ function getSuitableCharts(x: VariableSpec, y: VariableSpec | null): Array<{ id:
   }
   if (x.type === "categorical" && y.type === "categorical") {
     return [
-      { id: "grouped_bar", label: "Grouped bar chart", why: "Compares counts across two categories on a shared baseline." },
+      { id: "stacked_pct", label: "100% stacked bar chart", why: "Compares composition (%) within each group regardless of sample size (n shown per group)." },
+      { id: "grouped_bar", label: "Grouped bar chart (counts)", why: "Compares raw counts across two categories on a shared baseline." },
       { id: "heatmap", label: "Contingency heatmap", why: "Shows joint density across category pairs." },
     ];
   }
@@ -89,7 +91,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
   const [loading, setLoading] = useState(true);
   const [xId, setXId] = useState<string>("road_type");
   const [yId, setYId] = useState<string>("fatality_band");
-  const [chartType, setChartType] = useState<ChartType>("grouped_bar");
+  const [chartType, setChartType] = useState<ChartType>("stacked_pct");
   const theme = useResolvedTheme();
   const colors = getSemanticColors(theme);
   const palette = colors.palette;
@@ -131,25 +133,57 @@ export function ExplorePage({ filters }: ExplorePageProps) {
 
   const activeChartSpec = suitable.find((c) => c.id === chartType) ?? suitable[0];
 
-  const { traces, layout, finding } = useMemo((): {
+  const { traces, layout, finding, chartTitle } = useMemo((): {
     traces: Plotly.Data[];
     layout: Partial<Plotly.Layout>;
     finding: string;
+    chartTitle: string;
   } => {
+    const neutralTitle = `${activeChartSpec.label}: ${xSpec.label}${ySpec ? ` × ${ySpec.label}` : ""}`;
     if (rows.length === 0) {
-      return { traces: [] as Plotly.Data[], layout: {} as Partial<Plotly.Layout>, finding: "No records match the current filters." };
+      return {
+        traces: [] as Plotly.Data[],
+        layout: {} as Partial<Plotly.Layout>,
+        finding: "No records match the current filters.",
+        chartTitle: neutralTitle,
+      };
     }
-    const topCats = (field: keyof CrashFeatureProperties, limit = 8) => {
-      if (field === "fatality_band") {
-        const present = new Set(rows.map((r) => displayValue(field, r[field])));
-        return BAND_ORDER.filter((b) => present.has(b));
-      }
+    const countDistinctCats = (field: keyof CrashFeatureProperties) => {
       const m = new Map<string, number>();
       for (const r of rows) {
         const k = displayValue(field, r[field]);
         m.set(k, (m.get(k) ?? 0) + 1);
       }
-      return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map((e) => e[0]);
+      return m;
+    };
+    const topCats = (field: keyof CrashFeatureProperties, limit = 8) => {
+      if (field === "fatality_band") {
+        const present = new Set(rows.map((r) => displayValue(field, r[field])));
+        return BAND_ORDER.filter((b) => present.has(b));
+      }
+      return [...countDistinctCats(field).entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, limit)
+        .map((e) => e[0]);
+    };
+    const omittedAxisNote = (
+      field: keyof CrashFeatureProperties,
+      shownCats: string[]
+    ) => {
+      const dist = countDistinctCats(field);
+      const shownSet = new Set(shownCats);
+      let omittedCats = 0;
+      let omittedRecords = 0;
+      for (const [k, v] of dist.entries()) {
+        if (!shownSet.has(k)) {
+          omittedCats += 1;
+          omittedRecords += v;
+        }
+      }
+      if (omittedCats <= 0) return "";
+      const catWord = omittedCats === 1 ? "category" : "categories";
+      const recWord = omittedRecords === 1 ? "record" : "records";
+      return ` ${omittedCats} ${catWord} (${omittedRecords.toLocaleString()} ${recWord}) left off horizontal axis.`;
     };
 
     if (!ySpec) {
@@ -159,8 +193,9 @@ export function ExplorePage({ filters }: ExplorePageProps) {
         const max = Math.max(...vals);
         return {
           traces: [{ type: "histogram", x: vals, marker: { color: palette[0] } } as Plotly.Data],
-          layout: { xaxis: { title: { text: xSpec.label } }, yaxis: { title: { text: "Crashes" } } },
+          layout: { xaxis: { title: { text: xSpec.label }, showgrid: false }, yaxis: { title: { text: "Crashes" } } },
           finding: `Median ${med}, max ${max} across ${vals.length.toLocaleString()} fatal news reports (right-skewed counts).`,
+          chartTitle: `${xSpec.label}: median ${med}, max ${max}`,
         };
       }
       if (chartType === "box") {
@@ -169,8 +204,9 @@ export function ExplorePage({ filters }: ExplorePageProps) {
         const max = Math.max(...vals);
         return {
           traces: [{ type: "box", y: vals, name: xSpec.label, marker: { color: palette[0] } } as Plotly.Data],
-          layout: { yaxis: { title: { text: xSpec.label } } },
+          layout: { xaxis: { showgrid: false }, yaxis: { title: { text: xSpec.label } } },
           finding: `Median ${med}, max ${max} across ${vals.length.toLocaleString()} fatal news reports (shows outliers).`,
+          chartTitle: `${xSpec.label}: median ${med}, max ${max}`,
         };
       }
       const cats = topCats(xSpec.id, 10);
@@ -182,22 +218,82 @@ export function ExplorePage({ filters }: ExplorePageProps) {
           : palette[0];
       return {
         traces: [{ type: "bar", x: cats, y: counts, marker: { color: barColors } } as Plotly.Data],
-        layout: { xaxis: { type: "category", title: { text: xSpec.label } }, yaxis: { title: { text: "Crashes" } } },
-        finding: `Top: ${cats[0]} (${counts[0].toLocaleString()}, ${topPct}% of view). News reports only; not exposure-adjusted.`,
+        layout: { xaxis: { type: "category", title: { text: xSpec.label }, showgrid: false }, yaxis: { title: { text: "Crashes" } } },
+        finding: `Top: ${cats[0]} (${counts[0].toLocaleString()}, ${topPct}% of view).${omittedAxisNote(xSpec.id, cats)} News reports only; not exposure-adjusted.`,
+        chartTitle: rankedTopTitle(
+          cats.map((label, i) => ({ label, count: counts[i] })),
+          neutralTitle,
+          "crashes",
+          rows.length
+        ),
       };
     }
 
     if (xSpec.type === "categorical" && ySpec.type === "categorical") {
       const xs = topCats(xSpec.id, 8);
-      const ys = topCats(ySpec.id, 6);
+      const xOmittedNote = omittedAxisNote(xSpec.id, xs);
+      const remainderLabelByField: Partial<Record<keyof CrashFeatureProperties, string>> = {
+        crash_type: "Remaining types",
+        vehicle_1: "Remaining modes",
+        state: "Remaining states",
+        road_type: "Remaining roads",
+        crash_weekday: "Remaining days",
+      };
+      const yGrouped =
+        ySpec.id === "fatality_band"
+          ? {
+              labels: topCats(ySpec.id, 6),
+              otherLabel: null as string | null,
+              mapCategory: (val: string) => val,
+            }
+          : groupSecondVarCategories(
+              rows.map((r) => displayValue(ySpec.id, r[ySpec.id])),
+              6,
+              remainderLabelByField[ySpec.id] ?? "Remaining categories"
+            );
+      const remainderMarker =
+        theme === "dark"
+          ? {
+              color: "#334155",
+              line: { width: 1.2, color: "#cbd5e1" },
+              pattern: {
+                shape: "/" as const,
+                fgcolor: "#64748b",
+                bgcolor: "#1e293b",
+                size: 10,
+                solidity: 0.18,
+              },
+            }
+          : {
+              color: "#e2e8f0",
+              line: { width: 1.2, color: "#64748b" },
+              pattern: {
+                shape: "/" as const,
+                fgcolor: "#94a3b8",
+                bgcolor: "#f1f5f9",
+                size: 10,
+                solidity: 0.22,
+              },
+            };
+      const ys = yGrouped.labels;
+      const ysHeatmap = topCats(ySpec.id, 6);
+      const groupTotals = xs.map((xv) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === xv).length);
+      const xLabelsWithN = xs.map((xv, i) => `${xv}<br>(n=${groupTotals[i].toLocaleString()})`);
+
       if (chartType === "heatmap") {
-        const z = ys.map((yv) =>
+        const z = ysHeatmap.map((yv) =>
           xs.map((xv) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === xv && displayValue(ySpec.id, r[ySpec.id]) === yv).length)
         );
-        let peak = { x: "", y: "", count: 0 };
-        ys.forEach((yv, i) => {
+        let peakCount = 0;
+        let peakPairs: Array<{ x: string; y: string }> = [];
+        ysHeatmap.forEach((yv, i) => {
           xs.forEach((xv, j) => {
-            if (z[i][j] > peak.count) peak = { x: xv, y: yv, count: z[i][j] };
+            if (z[i][j] > peakCount) {
+              peakCount = z[i][j];
+              peakPairs = [{ x: xv, y: yv }];
+            } else if (z[i][j] === peakCount && peakCount > 0) {
+              peakPairs.push({ x: xv, y: yv });
+            }
           });
         });
         return {
@@ -205,7 +301,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
             {
               type: "heatmap",
               x: xs,
-              y: ys,
+              y: ysHeatmap,
               z,
               colorscale: "Viridis",
               colorbar: { title: { text: "Crashes" } },
@@ -216,31 +312,146 @@ export function ExplorePage({ filters }: ExplorePageProps) {
             xaxis: { type: "category", title: { text: xSpec.label } },
             yaxis: { type: "category", title: { text: ySpec.label } },
           },
-          finding: `Top pair: ${peak.x} × ${peak.y} (${peak.count.toLocaleString()}). Top ${xs.length}×${ys.length} only; association, not causation.`,
+          finding:
+            peakPairs.length === 1
+              ? `Top pair: ${peakPairs[0].x} × ${peakPairs[0].y} (${peakCount.toLocaleString()}).${xOmittedNote} Top ${xs.length}×${ysHeatmap.length} only; association, not causation.`
+              : `Top ${xs.length}×${ysHeatmap.length} contingency counts.${xOmittedNote} Association, not causation.`,
+          chartTitle:
+            peakPairs.length === 1
+              ? `${peakPairs[0].x} × ${peakPairs[0].y} leads (${peakCount.toLocaleString()} crashes)`
+              : neutralTitle,
         };
       }
-      const traces: Plotly.Data[] = ys.map((yv, idx) => ({
-        type: "bar",
-        name: yv,
-        x: xs,
-        y: xs.map((xv) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === xv && displayValue(ySpec.id, r[ySpec.id]) === yv).length),
-        marker: {
-          color:
+
+      if (chartType === "stacked_pct") {
+        const targetLabel =
+          ySpec.id === "fatality_band" && ys.includes("4+ killed")
+            ? "4+ killed"
+            : ys[0] ?? "";
+        const targetCounts = xs.map(
+          (xv) =>
+            rows.filter(
+              (r) =>
+                displayValue(xSpec.id, r[xSpec.id]) === xv &&
+                yGrouped.mapCategory(displayValue(ySpec.id, r[ySpec.id])) === targetLabel
+            ).length
+        );
+        const traces: Plotly.Data[] = ys.map((yv, idx) => {
+          const isOtherBucket = yGrouped.otherLabel !== null && yv === yGrouped.otherLabel;
+          const rawCounts = xs.map(
+            (xv) =>
+              rows.filter(
+                (r) =>
+                  displayValue(xSpec.id, r[xSpec.id]) === xv &&
+                  yGrouped.mapCategory(displayValue(ySpec.id, r[ySpec.id])) === yv
+              ).length
+          );
+          const pcts = rawCounts.map((c, i) =>
+            groupTotals[i] > 0 ? Number(((c / groupTotals[i]) * 100).toFixed(1)) : 0
+          );
+          const color =
             ySpec.id === "fatality_band"
               ? bandColorForLabel(yv) ?? palette[idx % palette.length]
-              : palette[idx % palette.length],
-        },
-        hovertemplate: `%{x} · ${yv}: %{y:,} crashes<extra></extra>`,
-      }));
+              : palette[idx % palette.length];
+          const segTextColor = isOtherBucket
+            ? theme === "dark"
+              ? "#f8fafc"
+              : "#0f172a"
+            : theme === "dark"
+            ? "#0f172a"
+            : ySpec.id === "fatality_band" && yv === "2–3 killed"
+            ? "#0f172a"
+            : "#ffffff";
+          return {
+            type: "bar",
+            name: yv,
+            x: xLabelsWithN,
+            y: pcts,
+            customdata: rawCounts,
+            text: pcts.map((p) => (p >= 6 ? `${p.toFixed(1)}%` : "")),
+            textposition: "inside",
+            insidetextanchor: "middle",
+            textfont: { color: segTextColor, size: 11.5 },
+            marker: isOtherBucket
+              ? remainderMarker
+              : {
+                  color,
+                  line: { width: 1, color: theme === "dark" ? "#131c2e" : "#ffffff" },
+                },
+            hovertemplate: `%{x}<br>${yv}: %{y:.1f}% (%{customdata:,} crashes)<extra></extra>`,
+          } as Plotly.Data;
+        });
+
+        const otherNote = yGrouped.otherLabel
+          ? ` Remaining categories grouped into "${yGrouped.otherLabel}" so bars total 100%.`
+          : "";
+
+        return {
+          traces,
+          layout: {
+            barmode: "stack",
+            legend: { orientation: "h", y: 1.12, yanchor: "bottom", x: 0, traceorder: "normal" },
+            xaxis: { type: "category", title: { text: `${xSpec.label} (with group n)` }, showgrid: false },
+            yaxis: { title: { text: "Share of crashes (%)" }, range: [0, 100], ticksuffix: "%" },
+            margin: { l: 56, r: 16, t: 44, b: 58 },
+          },
+          finding: `Composition (%) within each ${xSpec.label.toLowerCase()} group (total n shown under each bar).${xOmittedNote}${otherNote} News reports only; not exposure-adjusted or causal.`,
+          chartTitle: categoryShareTitle(
+            xs.map((label, i) => ({
+              label,
+              total: groupTotals[i],
+              targetCount: targetCounts[i],
+            })),
+            targetLabel,
+            neutralTitle
+          ),
+        };
+      }
+
+      const traces: Plotly.Data[] = ys.map((yv, idx) => {
+        const isOtherBucket = yGrouped.otherLabel !== null && yv === yGrouped.otherLabel;
+        return {
+          type: "bar",
+          name: yv,
+          x: xLabelsWithN,
+          y: xs.map(
+            (xv) =>
+              rows.filter(
+                (r) =>
+                  displayValue(xSpec.id, r[xSpec.id]) === xv &&
+                  yGrouped.mapCategory(displayValue(ySpec.id, r[ySpec.id])) === yv
+              ).length
+          ),
+          marker: isOtherBucket
+            ? remainderMarker
+            : {
+                color:
+                  ySpec.id === "fatality_band"
+                    ? bandColorForLabel(yv) ?? palette[idx % palette.length]
+                    : palette[idx % palette.length],
+              },
+          hovertemplate: `%{x} · ${yv}: %{y:,} crashes<extra></extra>`,
+        };
+      });
+      const otherNoteCounts = yGrouped.otherLabel
+        ? ` Remaining categories grouped into "${yGrouped.otherLabel}".`
+        : "";
       return {
         traces,
         layout: {
           barmode: "group",
-          legend: { orientation: "h", y: 1.15 },
-          xaxis: { type: "category", title: { text: xSpec.label } },
+          legend: { orientation: "h", y: 1.12, yanchor: "bottom", x: 0, traceorder: "normal" },
+          xaxis: { type: "category", title: { text: `${xSpec.label} (with group n)` }, showgrid: false },
           yaxis: { title: { text: "Crashes" } },
+          margin: { l: 56, r: 16, t: 44, b: 58 },
         },
-        finding: `Joint counts across top ${xs.length} ${xSpec.label.toLowerCase()} groups (n = ${rows.length.toLocaleString()}); descriptive, not causal.`,
+        finding: `Joint counts across top ${xs.length} ${xSpec.label.toLowerCase()} groups (n = ${rows.length.toLocaleString()}).${xOmittedNote}${otherNoteCounts} Descriptive, not causal.`,
+        chartTitle: rankedTopTitle(
+          xs.map((label, i) => ({ label, count: groupTotals[i] })),
+          neutralTitle,
+          "crashes",
+          rows.length
+        ),
       };
     }
 
@@ -258,6 +469,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
         ],
         layout: { xaxis: { title: { text: xSpec.label } }, yaxis: { title: { text: ySpec.label } } },
         finding: `n = ${rows.length.toLocaleString()} crashes (overlapping integer points share coordinates; association only).`,
+        chartTitle: `${xSpec.label} vs ${ySpec.label} (n = ${rows.length.toLocaleString()})`,
       };
     }
 
@@ -269,15 +481,22 @@ export function ExplorePage({ filters }: ExplorePageProps) {
         const vals = rows.filter((r) => displayValue(catSpec.id, r[catSpec.id]) === c).map((r) => Number(r[numSpec.id]));
         return computeMedian(vals);
       });
-      const highIdx = medians.indexOf(Math.max(...medians));
+      const maxMed = Math.max(...medians);
+      const uniqueMax = medians.filter((m) => m === maxMed).length === 1;
+      const highIdx = medians.indexOf(maxMed);
       const barColors =
         catSpec.id === "fatality_band"
           ? cats.map((c) => bandColorForLabel(c) ?? palette[1])
           : palette[1];
       return {
         traces: [{ type: "bar", x: cats, y: medians, marker: { color: barColors } } as Plotly.Data],
-        layout: { xaxis: { type: "category", title: { text: catSpec.label } }, yaxis: { title: { text: `Median ${numSpec.label}` } } },
-        finding: `Highest median: ${cats[highIdx]} (${medians[highIdx]}). Medians hide spread and outliers.`,
+        layout: { xaxis: { type: "category", title: { text: catSpec.label }, showgrid: false }, yaxis: { title: { text: `Median ${numSpec.label}` } } },
+        finding: uniqueMax
+          ? `Highest median: ${cats[highIdx]} (${medians[highIdx]}). Medians hide spread and outliers.`
+          : `Group medians across top ${cats.length} categories. Medians hide spread and outliers.`,
+        chartTitle: uniqueMax
+          ? `${cats[highIdx]} has the highest median ${numSpec.label.toLowerCase()} (${medians[highIdx]})`
+          : neutralTitle,
       };
     }
     const traces: Plotly.Data[] = cats.map((c, idx) => ({
@@ -293,16 +512,23 @@ export function ExplorePage({ filters }: ExplorePageProps) {
     }));
     return {
       traces,
-      layout: { showlegend: false, xaxis: { type: "category", title: { text: catSpec.label } }, yaxis: { title: { text: numSpec.label } } },
+      layout: { showlegend: false, xaxis: { type: "category", title: { text: catSpec.label }, showgrid: false }, yaxis: { title: { text: numSpec.label } } },
       finding: `Distribution across top ${cats.length} groups (n = ${rows.length.toLocaleString()}); fatal news reports only.`,
+      chartTitle: neutralTitle,
     };
-  }, [rows, xSpec, ySpec, chartType, palette, colors]);
+  }, [rows, xSpec, ySpec, chartType, palette, colors, activeChartSpec.label, theme]);
 
   const selectStyle = {
     backgroundColor: "var(--surface-subtle)",
     borderColor: "var(--border-color)",
     color: "var(--text-primary)",
   };
+
+  const showShareToggle =
+    ySpec !== null &&
+    xSpec.type === "categorical" &&
+    ySpec.type === "categorical" &&
+    (chartType === "stacked_pct" || chartType === "grouped_bar");
 
   return (
     <div className="space-y-3.5">
@@ -312,7 +538,11 @@ export function ExplorePage({ filters }: ExplorePageProps) {
             Quick views:
           </span>
           {PRESETS.map((p) => {
-            const active = xId === p.x && yId === p.y && chartType === p.chart;
+            const active =
+              xId === p.x &&
+              yId === p.y &&
+              (chartType === p.chart ||
+                (p.chart === "stacked_pct" && chartType === "grouped_bar"));
             return (
               <button
                 key={p.label}
@@ -367,12 +597,47 @@ export function ExplorePage({ filters }: ExplorePageProps) {
         </section>
       ) : (
         <ChartCard
-          title={`${activeChartSpec.label}: ${xSpec.label}${ySpec ? ` × ${ySpec.label}` : ""}`}
+          title={chartTitle}
           finding={finding}
           source={meta.source}
           years={meta.years}
           recordCount={meta.count}
-          tag="Interactive"
+          tag={chartType === "stacked_pct" ? "100% share" : "Interactive"}
+          action={
+            showShareToggle ? (
+              <div
+                className="inline-flex overflow-hidden rounded-lg border text-[11px]"
+                style={{ borderColor: "var(--border-color)", backgroundColor: "var(--surface-subtle)" }}
+                role="group"
+                aria-label="Chart metric mode"
+              >
+                <button
+                  type="button"
+                  onClick={() => setChartType("stacked_pct")}
+                  aria-pressed={chartType === "stacked_pct"}
+                  className="px-2.5 py-1 font-medium transition-colors"
+                  style={{
+                    backgroundColor: chartType === "stacked_pct" ? "var(--accent-soft)" : "transparent",
+                    color: chartType === "stacked_pct" ? "var(--accent)" : "var(--text-primary)",
+                  }}
+                >
+                  Share (%)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartType("grouped_bar")}
+                  aria-pressed={chartType === "grouped_bar"}
+                  className="px-2.5 py-1 font-medium transition-colors"
+                  style={{
+                    backgroundColor: chartType === "grouped_bar" ? "var(--accent-soft)" : "transparent",
+                    color: chartType === "grouped_bar" ? "var(--accent)" : "var(--text-primary)",
+                  }}
+                >
+                  Counts
+                </button>
+              </div>
+            ) : undefined
+          }
         >
           <PlotlyChart ariaLabel="Custom exploratory visualization" height={370} data={traces} layout={layout} />
         </ChartCard>

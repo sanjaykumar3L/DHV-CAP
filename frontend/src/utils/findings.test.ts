@@ -8,10 +8,17 @@ import {
 } from "../api/client";
 import { formatVictimMode } from "./display";
 import {
+  categoryShareTitle,
   fatalityBandFinding,
+  fatalityShareTitle,
   genderFinding,
+  groupSecondVarCategories,
+  heatmapTopPairTitle,
+  morthTopBarTitle,
+  rankedTopTitle,
   roadTypeFinding,
   stateReportsFinding,
+  stateShareTitle,
   strikingObjectFinding,
   topCategoryFinding,
   victimModeFinding,
@@ -151,7 +158,8 @@ describe("Computed one-line findings", () => {
     expect(rt).toContain("road length & traffic");
 
     expect(stateReportsFinding(SAMPLE_ROWS, "treemap")).toContain("News reports, not road risk");
-    expect(stateReportsFinding(SAMPLE_ROWS, "top10")).toContain("Maharashtra leads");
+    expect(stateReportsFinding(SAMPLE_ROWS, "top10")).toContain("Top 2 of 2 states/UTs hold 100.0%");
+    expect(stateReportsFinding(SAMPLE_ROWS, "top10")).not.toContain("Maharashtra leads");
     expect(stateReportsFinding(SAMPLE_ROWS, "top10")).toContain("not road risk");
   });
 
@@ -186,5 +194,193 @@ describe("Computed one-line findings", () => {
     ]);
     expect(gd).toContain("Both (multi-victim)");
     expect(gd).toContain("missing values kept");
+  });
+
+  it("computes dynamic chart titles with neutral fallbacks for empty and tied inputs", () => {
+    expect(fatalityShareTitle([])).toBe("Fatality band shares");
+    expect(fatalityShareTitle(SAMPLE_ROWS)).toContain("4+ killed: 33.3% of crashes, 62.5% of deaths");
+
+    expect(rankedTopTitle([], "Neutral", "crashes")).toBe("Neutral");
+    expect(
+      rankedTopTitle(
+        [
+          { label: "A", count: 10 },
+          { label: "B", count: 10 },
+        ],
+        "Neutral",
+        "crashes"
+      )
+    ).toBe("Neutral");
+    expect(
+      rankedTopTitle(
+        [
+          { label: "A", count: 15 },
+          { label: "B", count: 5 },
+        ],
+        "Neutral",
+        "crashes"
+      )
+    ).toContain("A leads with 15 crashes (75.0%)");
+    // Truncated slice must divide by the full filtered total, not just displayed items
+    expect(
+      rankedTopTitle(
+        [
+          { label: "Head On Collision", count: 642 },
+          { label: "Hit and Run", count: 510 },
+        ],
+        "Neutral",
+        "crashes",
+        2898
+      )
+    ).toBe("Head On Collision leads with 642 crashes (22.2%)");
+
+    expect(stateShareTitle([])).toBe("Reported fatal crashes by state / UT");
+    expect(stateShareTitle(SAMPLE_ROWS)).toContain("Maharashtra leads with 2 reports");
+
+    expect(heatmapTopPairTitle(0, [])).toBe("Victim's Mode vs Striking Vehicle / Object");
+    expect(heatmapTopPairTitle(12, [{ v1: "Car", v2: "Truck" }])).toBe(
+      "Car × Truck leads reported pairs (12 crashes)"
+    );
+    expect(
+      heatmapTopPairTitle(12, [
+        { v1: "Car", v2: "Truck" },
+        { v1: "Bus", v2: "Tree" },
+      ])
+    ).toContain("2 pairs tied at 12");
+
+    // Groups with n < 30 must be excluded; fewer than 2 qualifying -> neutral title
+    expect(
+      categoryShareTitle(
+        [
+          { label: "NH", total: 10, targetCount: 4 },
+          { label: "OR", total: 20, targetCount: 4 },
+        ],
+        "4+ killed",
+        "Neutral share"
+      )
+    ).toBe("Neutral share");
+    expect(
+      categoryShareTitle(
+        [
+          { label: "NH", total: 29, targetCount: 25 },
+          { label: "SH", total: 35, targetCount: 7 },
+        ],
+        "4+ killed",
+        "Neutral share"
+      )
+    ).toBe("Neutral share");
+
+    // Qualifying groups tied -> neutral title
+    expect(
+      categoryShareTitle(
+        [
+          { label: "NH", total: 40, targetCount: 10 },
+          { label: "OR", total: 40, targetCount: 10 },
+        ],
+        "4+ killed",
+        "Neutral share"
+      )
+    ).toBe("Neutral share");
+
+    // Small group with higher % does not beat qualifying groups (n >= 30)
+    expect(
+      categoryShareTitle(
+        [
+          { label: "Tiny", total: 5, targetCount: 5 },
+          { label: "NH", total: 30, targetCount: 12 },
+          { label: "OR", total: 50, targetCount: 10 },
+        ],
+        "4+ killed",
+        "Neutral share"
+      )
+    ).toBe("NH has the highest 4+ killed share (40.0%)");
+
+    expect(morthTopBarTitle([], "2025", "deaths", "Neutral MoRTH")).toBe("Neutral MoRTH");
+    expect(
+      morthTopBarTitle(
+        [
+          { label: "Over-speeding", value: 70 },
+          { label: "Others", value: 30 },
+        ],
+        "2025",
+        "deaths",
+        "Neutral MoRTH"
+      )
+    ).toBe("Over-speeding accounts for 70.0% of 2025 deaths");
+  });
+
+  it("groups second-variable categories > 6 into Remaining label without colliding with existing labels", () => {
+    // 6 or fewer categories -> untouched, no remainder bucket
+    const sixVals = ["A", "A", "B", "C", "D", "E", "F"];
+    const g6 = groupSecondVarCategories(sixVals, 6);
+    expect(g6.otherLabel).toBeNull();
+    expect(g6.labels).toHaveLength(6);
+    expect(g6.mapCategory("F")).toBe("F");
+
+    // 8 categories with default label -> top 6 + "Remaining categories" summing to 100%
+    const eightVals = [
+      "A", "A", "A", "A",
+      "B", "B", "B",
+      "C", "C", "C",
+      "D", "D",
+      "E", "E",
+      "F", "F",
+      "G",
+      "H",
+    ];
+    const g8 = groupSecondVarCategories(eightVals, 6);
+    expect(g8.otherLabel).toBe("Remaining categories");
+    expect(g8.labels).toEqual(["A", "B", "C", "D", "E", "F", "Remaining categories"]);
+    expect(g8.mapCategory("G")).toBe("Remaining categories");
+    expect(g8.mapCategory("H")).toBe("Remaining categories");
+    const bucketedTotal = g8.labels.reduce(
+      (sum, lbl) => sum + eightVals.filter((v) => g8.mapCategory(v) === lbl).length,
+      0
+    );
+    expect(bucketedTotal).toBe(eightVals.length);
+
+    // Variable-specific label ("Remaining types") + existing "Others" does not collide
+    const withExistingOthers = [
+      "Others", "Others", "Others", "Others",
+      "B", "B", "B",
+      "C", "C", "C",
+      "D", "D",
+      "E", "E",
+      "F", "F",
+      "G",
+      "H",
+    ];
+    const gTypes = groupSecondVarCategories(withExistingOthers, 6, "Remaining types");
+    expect(gTypes.otherLabel).toBe("Remaining types");
+    expect(new Set(gTypes.labels).size).toBe(7);
+    expect(gTypes.labels).toContain("Others");
+    expect(gTypes.labels).toContain("Remaining types");
+    expect(gTypes.mapCategory("Others")).toBe("Others");
+    expect(gTypes.mapCategory("G")).toBe("Remaining types");
+
+    // Existing "Remaining types" in top 6 -> avoids collision using "Remaining (grouped)"
+    const withClash = [
+      "Remaining types", "Remaining types", "Remaining types", "Remaining types",
+      "B", "B", "B",
+      "C", "C", "C",
+      "D", "D",
+      "E", "E",
+      "F", "F",
+      "G",
+      "H",
+    ];
+    const gClash = groupSecondVarCategories(withClash, 6, "Remaining types");
+    expect(gClash.otherLabel).toBe("Remaining (grouped)");
+    expect(new Set(gClash.labels).size).toBe(7);
+    expect(gClash.labels).toContain("Remaining types");
+    expect(gClash.labels).toContain("Remaining (grouped)");
+    expect(gClash.mapCategory("Remaining types")).toBe("Remaining types");
+    expect(gClash.mapCategory("G")).toBe("Remaining (grouped)");
+    expect(gClash.mapCategory("H")).toBe("Remaining (grouped)");
+    const clashTotal = gClash.labels.reduce(
+      (sum, lbl) => sum + withClash.filter((v) => gClash.mapCategory(v) === lbl).length,
+      0
+    );
+    expect(clashTotal).toBe(withClash.length);
   });
 });

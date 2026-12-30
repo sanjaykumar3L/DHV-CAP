@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { fetchTrends, type TrendsResponse } from "../api/client";
 import { PlotlyChart } from "../charts/PlotlyChart";
 import { ChartCard } from "../components/ChartCard";
+import { MorthTimeSection } from "../components/Morth2025Sections";
 import { useResolvedTheme } from "../components/ThemeSelect";
 import {
   formatMonthName,
@@ -99,7 +100,7 @@ export function TimePage() {
       {/* Compact dataset separator + quick-jump pills */}
       <div className="analytics-card flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
         <span style={{ color: "var(--text-muted)" }}>
-          <strong style={{ color: "var(--text-primary)" }}>3 separate sources</strong> — never merged into one trend.
+          <strong style={{ color: "var(--text-primary)" }}>4 separate sources</strong> — never merged into one trend.
         </span>
         <div className="flex flex-wrap gap-1.5">
           <button
@@ -126,11 +127,19 @@ export function TimePage() {
           >
             State 2001–14
           </button>
+          <button
+            type="button"
+            onClick={() => jumpTo("sec-morth-time")}
+            className="rounded-full border px-2.5 py-1 text-[11px] font-medium hover:opacity-85"
+            style={{ borderColor: "var(--status-ok)", color: "var(--status-ok)" }}
+          >
+            Official 1970–2025
+          </button>
         </div>
       </div>
 
       {/* SECTION 1: Primary News Crashes */}
-      <section aria-labelledby="sec-news-time" className="scroll-mt-4 space-y-2.5 border-s-4 ps-3.5" style={{ borderColor: colors.tertiary }}>
+      <section aria-labelledby="sec-news-time" className="scroll-mt-6 space-y-2.5 border-s-4 ps-3.5" style={{ borderColor: colors.tertiary }}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <span className="text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: colors.tertiary }}>
@@ -147,59 +156,170 @@ export function TimePage() {
           )}
         </div>
         <ChartCard
-          title="News Crashes: Monthly Crashes & Persons Killed"
+          title={(() => {
+            if (!fullMonthMax) return "Monthly reported fatal crashes and persons killed";
+            const mayPeaks = fullMonths.filter((r) => r.year_month.endsWith("-05"));
+            const crashPeakPart = `Crash peak: ${formatYearMonth(fullMonthMax.year_month)} (${fullMonthMax.crashes})`;
+            if (mayPeaks.length === 0) return crashPeakPart;
+            const mayText = mayPeaks
+              .map((r) => `${formatYearMonth(r.year_month)}: ${r.killed}`)
+              .join(", ");
+            return `${crashPeakPart}; May death peaks: ${mayText} killed`;
+          })()}
           finding={primaryFinding}
           source={primary.source}
           years={primary.years}
           recordCount={primary.record_count}
           tag="No % change claims"
         >
-          <PlotlyChart
-            ariaLabel="Line chart of monthly Times of India reported fatal crashes and killed"
-            height={270}
-            data={[
-              {
-                type: "scatter",
-                mode: "lines+markers",
-                name: "Crashes",
-                x: primaryLabels,
-                y: primary.monthly_series.map((r) => r.crashes),
-                customdata: partialHover,
-                line: { color: colors.crashes, width: 2.2 },
-                marker: {
-                  size: primary.monthly_series.map((r) => (r.is_partial_month ? 9 : 5)),
-                  symbol: primary.monthly_series.map((r) => (r.is_partial_month ? "diamond-open" : "circle")),
-                  line: { width: 1.5, color: colors.crashes },
-                },
-                hovertemplate: "%{x}: %{y:,} crashes%{customdata}<extra></extra>",
-              },
-              {
-                type: "scatter",
-                mode: "lines+markers",
-                name: "Killed",
-                x: primaryLabels,
-                y: primary.monthly_series.map((r) => r.killed),
-                customdata: partialHover,
-                line: { color: colors.tertiary, width: 2.2 },
-                marker: {
-                  size: primary.monthly_series.map((r) => (r.is_partial_month ? 9 : 5)),
-                  symbol: primary.monthly_series.map((r) => (r.is_partial_month ? "diamond-open" : "circle")),
-                  line: { width: 1.5, color: colors.tertiary },
-                },
-                hovertemplate: "%{x}: %{y:,} killed%{customdata}<extra></extra>",
-              },
-            ]}
-            layout={{
-              legend: { orientation: "h", y: 1.15 },
-              xaxis: {
-                title: { text: "Crash month (* = partial month)" },
-                type: "category",
-                tickangle: -35,
-              },
-              yaxis: { title: { text: "Count" } },
-              margin: { l: 48, r: 16, t: 36, b: 64 },
-            }}
-          />
+          {(() => {
+            const series = primary.monthly_series;
+            const lastIdx = series.length - 1;
+            const lastRow = lastIdx >= 0 ? series[lastIdx] : null;
+            const partialShadeColor =
+              theme === "dark" ? "rgba(148, 163, 184, 0.14)" : "rgba(100, 116, 139, 0.12)";
+            const partialShapes: Array<Partial<Plotly.Shape>> = series
+              .map((r, i) =>
+                r.is_partial_month
+                  ? ({
+                      type: "rect",
+                      xref: "x",
+                      yref: "paper",
+                      x0: i - 0.48,
+                      x1: i + 0.48,
+                      y0: 0,
+                      y1: 1,
+                      fillcolor: partialShadeColor,
+                      line: { width: 0 },
+                      layer: "below",
+                    } as Partial<Plotly.Shape>)
+                  : null
+              )
+              .filter((s): s is Partial<Plotly.Shape> => s !== null);
+
+            const mayAnnotations: Array<Partial<Plotly.Annotation>> = series
+              .map((r, i) =>
+                r.year_month.endsWith("-05") && !r.is_partial_month
+                  ? ({
+                      x: primaryLabels[i],
+                      y: r.killed,
+                      xref: "x",
+                      yref: "y",
+                      text: `May peak: ${r.killed}`,
+                      showarrow: true,
+                      arrowhead: 2,
+                      arrowsize: 0.8,
+                      arrowwidth: 1.2,
+                      arrowcolor: colors.tertiary,
+                      ax: 0,
+                      ay: -24,
+                      font: { size: 10.5, color: colors.tertiary },
+                      bgcolor: theme === "dark" ? "#131c2e" : "#ffffff",
+                      bordercolor: colors.tertiary,
+                      borderwidth: 1,
+                      borderpad: 2,
+                    } as Partial<Plotly.Annotation>)
+                  : null
+              )
+              .filter((a): a is Partial<Plotly.Annotation> => a !== null);
+
+            const directLineLabels: Array<Partial<Plotly.Annotation>> = lastRow
+              ? [
+                  {
+                    x: primaryLabels[lastIdx],
+                    y: lastRow.killed,
+                    xref: "x",
+                    yref: "y",
+                    text: `<b>Killed</b> (${lastRow.killed})`,
+                    showarrow: false,
+                    xanchor: "left",
+                    xshift: 10,
+                    font: { size: 11, color: colors.tertiary },
+                  },
+                  {
+                    x: primaryLabels[lastIdx],
+                    y: lastRow.crashes,
+                    xref: "x",
+                    yref: "y",
+                    text: `<b>Crashes</b> (${lastRow.crashes})`,
+                    showarrow: false,
+                    xanchor: "left",
+                    xshift: 10,
+                    font: { size: 11, color: colors.crashes },
+                  },
+                ]
+              : [];
+
+            const partialNote: Array<Partial<Plotly.Annotation>> = series
+              .filter((r) => r.is_partial_month)
+              .map((r) => ({
+                x: formatYearMonth(r.year_month, true),
+                y: 0.98,
+                xref: "x",
+                yref: "paper",
+                text: "Partial",
+                showarrow: false,
+                yanchor: "top",
+                font: { size: 9.5, color: colors.muted },
+              }));
+
+            const maxY = Math.max(...series.map((r) => Math.max(r.killed, r.crashes)), 100);
+
+            return (
+              <PlotlyChart
+                ariaLabel="Line chart of monthly Times of India reported fatal crashes and killed with shaded partial months and May peak annotations"
+                height={290}
+                data={[
+                  {
+                    type: "scatter",
+                    mode: "lines+markers",
+                    name: "Crashes",
+                    x: primaryLabels,
+                    y: series.map((r) => r.crashes),
+                    customdata: partialHover,
+                    line: { color: colors.crashes, width: 2.3 },
+                    marker: {
+                      size: series.map((r) => (r.is_partial_month ? 9 : 5)),
+                      symbol: series.map((r) => (r.is_partial_month ? "diamond-open" : "circle")),
+                      line: { width: 1.5, color: colors.crashes },
+                    },
+                    hovertemplate: "%{x}: %{y:,} crashes%{customdata}<extra></extra>",
+                  },
+                  {
+                    type: "scatter",
+                    mode: "lines+markers",
+                    name: "Killed",
+                    x: primaryLabels,
+                    y: series.map((r) => r.killed),
+                    customdata: partialHover,
+                    line: { color: colors.tertiary, width: 2.3 },
+                    marker: {
+                      size: series.map((r) => (r.is_partial_month ? 9 : 5)),
+                      symbol: series.map((r) => (r.is_partial_month ? "diamond-open" : "circle")),
+                      line: { width: 1.5, color: colors.tertiary },
+                    },
+                    hovertemplate: "%{x}: %{y:,} killed%{customdata}<extra></extra>",
+                  },
+                ]}
+                layout={{
+                  showlegend: false,
+                  shapes: partialShapes,
+                  annotations: [...mayAnnotations, ...directLineLabels, ...partialNote],
+                  xaxis: {
+                    title: { text: "Crash month (shaded / * = partial month)" },
+                    type: "category",
+                    tickangle: -35,
+                    showgrid: false,
+                  },
+                  yaxis: {
+                    title: { text: "Count" },
+                    range: [0, Math.ceil(maxY * 1.18)],
+                  },
+                  margin: { l: 48, r: 96, t: 20, b: 64 },
+                }}
+              />
+            );
+          })()}
         </ChartCard>
       </section>
 
@@ -256,16 +376,20 @@ export function TimePage() {
           </ChartCard>
 
           <ChartCard
-            title="Persons Killed &amp; Accidents per 10k Vehicles"
+            title={
+              firstVeh && lastVeh
+                ? `Accidents per 10k vehicles fell (${firstVeh.accidents_per_10k_vehicles} → ${lastVeh.accidents_per_10k_vehicles}) as deaths rose`
+                : "Persons killed and accidents per 10k vehicles"
+            }
             finding={dualAxisFinding}
             source={national.source}
             years={national.years}
             recordCount={national.record_count}
-            tag="Dual axis"
+            tag="Stacked panels · shared year axis"
           >
             <PlotlyChart
-              ariaLabel="National persons killed showing sparse gap before 1994"
-              height={250}
+              ariaLabel="Two stacked panels sharing calendar year axis showing national persons killed and accidents per 10,000 vehicles"
+              height={310}
               data={[
                 {
                   type: "scatter",
@@ -273,7 +397,9 @@ export function TimePage() {
                   name: "Killed (isolated years)",
                   x: sparseNat.map((r) => r.year),
                   y: sparseNat.map((r) => r.killed),
-                  marker: { color: colors.tertiary, size: 9, symbol: "circle-open", line: { width: 2, color: colors.tertiary } },
+                  xaxis: "x",
+                  yaxis: "y",
+                  marker: { color: colors.tertiary, size: 8, symbol: "circle-open", line: { width: 2, color: colors.tertiary } },
                   hovertemplate: "%{x}: %{y:,} killed (isolated year)<extra></extra>",
                 },
                 {
@@ -282,6 +408,8 @@ export function TimePage() {
                   name: "Killed (1994–2017)",
                   x: annualNat.map((r) => r.year),
                   y: annualNat.map((r) => r.killed),
+                  xaxis: "x",
+                  yaxis: "y",
                   line: { color: colors.tertiary, width: 2.2 },
                   marker: { size: 4 },
                   hovertemplate: "%{x}: %{y:,} killed<extra></extra>",
@@ -290,29 +418,53 @@ export function TimePage() {
                   type: "scatter",
                   mode: "lines+markers",
                   name: "Accidents / 10k vehicles",
-                  x: annualNat.filter((r) => r.accidents_per_10k_vehicles !== null).map((r) => r.year),
-                  y: annualNat.filter((r) => r.accidents_per_10k_vehicles !== null).map((r) => r.accidents_per_10k_vehicles),
+                  x: annualNat.map((r) => r.year),
+                  y: annualNat.map((r) => r.accidents_per_10k_vehicles),
+                  xaxis: "x",
                   yaxis: "y2",
-                  line: { color: colors.secondary, width: 2.2, dash: "dot" },
+                  connectgaps: false,
+                  line: { color: colors.secondary, width: 2.2 },
                   marker: { size: 4 },
                   hovertemplate: "%{x}: %{y} per 10k vehicles<extra></extra>",
                 },
               ]}
               layout={{
-                legend: { orientation: "h", y: 1.24 },
-                xaxis: { title: { text: "Calendar year" }, range: [1968, 2019] },
+                showlegend: false,
+                annotations: [
+                  {
+                    text: "<b>Persons killed</b> (sparse 1970–90 unjoined)",
+                    xref: "paper",
+                    yref: "paper",
+                    x: 0,
+                    y: 1.03,
+                    showarrow: false,
+                    xanchor: "left",
+                    font: { size: 10.5, color: colors.tertiary },
+                  },
+                  {
+                    text: "<b>Accidents per 10k vehicles</b> (2017 blank)",
+                    xref: "paper",
+                    yref: "paper",
+                    x: 0,
+                    y: 0.46,
+                    showarrow: false,
+                    xanchor: "left",
+                    font: { size: 10.5, color: colors.secondary },
+                  },
+                ],
+                xaxis: { title: { text: "Calendar year" }, range: [1968, 2019], anchor: "y2" },
                 yaxis: {
-                  title: { text: "Persons killed", font: { color: colors.tertiary } },
-                  tickfont: { color: colors.tertiary },
+                  domain: [0.56, 0.96],
+                  title: { text: "Killed" },
+                  rangemode: "tozero",
                 },
                 yaxis2: {
-                  title: { text: "Per 10k vehicles", font: { color: colors.secondary } },
-                  tickfont: { color: colors.secondary },
-                  overlaying: "y",
-                  side: "right",
-                  showgrid: false,
+                  domain: [0, 0.40],
+                  title: { text: "/ 10k veh." },
+                  rangemode: "tozero",
+                  anchor: "x",
                 },
-                margin: { l: 56, r: 56, t: 52, b: 42 },
+                margin: { l: 58, r: 16, t: 22, b: 42 },
               }}
             />
           </ChartCard>
@@ -320,7 +472,7 @@ export function TimePage() {
       </section>
 
       {/* SECTION 3: 2001-2014 State-Level Seasonality & Time of Day */}
-      <section aria-labelledby="sec-2001-time" className="scroll-mt-4 space-y-2.5 border-s-4 ps-3.5" style={{ borderColor: colors.secondary }}>
+      <section aria-labelledby="sec-2001-time" className="scroll-mt-6 space-y-2.5 border-s-4 ps-3.5" style={{ borderColor: colors.secondary }}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <span className="text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: colors.secondary }}>
@@ -337,7 +489,7 @@ export function TimePage() {
 
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <ChartCard
-            title="Time-of-Day Bands (2001–2014 State Aggregate)"
+            title={`${peakBand.band} peaks at ${peakBand.share_pct}% of 2001–2014 accidents`}
             finding={`Peak band is ${peakBand.band} (${peakBand.share_pct}%). Day (06–18 hrs): ${tod.day_vs_night.day_06_18_share_pct}% · Night (18–06 hrs): ${tod.day_vs_night.night_18_06_share_pct}%.`}
             source={tod.source}
             years={tod.years}
@@ -360,7 +512,7 @@ export function TimePage() {
                 },
               ]}
               layout={{
-                xaxis: { title: { text: "3-hour band (plum = Day, indigo = Night)" }, tickangle: -20 },
+                xaxis: { title: { text: "3-hour band (plum = Day, indigo = Night)" }, tickangle: -20, showgrid: false },
                 yaxis: { title: { text: "Accidents (2001–2014 sum)" } },
                 margin: { l: 56, r: 16, t: 10, b: 56 },
               }}
@@ -368,7 +520,7 @@ export function TimePage() {
           </ChartCard>
 
           <ChartCard
-            title="Monthly Seasonal Profile (Mean, 2001–2014)"
+            title={`${stl.peak_month_by_mean.month} averages highest monthly accidents (2001–2014)`}
             finding={`Peak: ${stl.peak_month_by_mean.month} (${stl.peak_month_by_mean.mean_accidents.toLocaleString()}, idx ${stl.peak_month_by_mean.seasonal_index}) · Trough: ${stl.trough_month_by_mean.month} (${stl.trough_month_by_mean.mean_accidents.toLocaleString()}).`}
             source={stl.source}
             years={stl.years}
@@ -387,7 +539,7 @@ export function TimePage() {
                 },
               ]}
               layout={{
-                xaxis: { title: { text: "Month" }, type: "category" },
+                xaxis: { title: { text: "Month" }, type: "category", showgrid: false },
                 yaxis: { title: { text: "Mean monthly accidents" } },
                 margin: { l: 56, r: 16, t: 10, b: 42 },
               }}
@@ -455,6 +607,9 @@ export function TimePage() {
           />
         </ChartCard>
       </section>
+
+      {/* SECTION 4: Official MoRTH 2025 */}
+      <MorthTimeSection />
     </div>
   );
 }

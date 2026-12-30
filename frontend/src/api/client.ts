@@ -580,3 +580,147 @@ export async function postEvaluation(payload: EvaluationPayload): Promise<Evalua
   }
   return (await response.json()) as EvaluationApiResponse;
 }
+
+// --- Official MoRTH 2025 (strictly separate from News Crashes.xlsx) ---
+
+export interface Morth2025StateRow {
+  state_ut: string;
+  accidents_2021: number;
+  accidents_2022: number;
+  accidents_2023: number;
+  accidents_2024: number;
+  accidents_2025: number;
+  killed_2021: number;
+  killed_2022: number;
+  killed_2023: number;
+  killed_2024: number;
+  killed_2025: number;
+  severity_2025: number;
+}
+
+export interface Morth2025SafetyItem {
+  factor_group: string;
+  category: string;
+  year: number;
+  accidents: number | null;
+  killed: number;
+  injured: number;
+  source_table: string;
+  device?: string;
+}
+
+export interface Morth2025TimeBandRow {
+  time_interval: string;
+  period: string;
+  accidents_2021: number;
+  accidents_2022: number;
+  accidents_2023: number;
+  accidents_2024: number;
+  accidents_2025: number;
+}
+
+export interface Morth2025MonthlyRow {
+  month_num: number;
+  month: string;
+  accidents_2021: number;
+  killed_2021: number;
+  accidents_2022: number;
+  killed_2022: number;
+  accidents_2023: number;
+  killed_2023: number;
+  accidents_2024: number;
+  killed_2024: number;
+  accidents_2025: number;
+  killed_2025: number;
+}
+
+export interface Morth2025TrendRow {
+  year: number;
+  population_thousands: number | null;
+  accidents_per_lakh_pop: number | null;
+  killed_per_lakh_pop: number | null;
+  registered_vehicles_thousands: number | null;
+  accidents_per_10k_vehicles: number | null;
+  killed_per_10k_vehicles: number | null;
+  vehicles_per_km_road: number | null;
+}
+
+export interface Morth2025CitySummaryRow {
+  year: number;
+  mpc_accidents: number;
+  all_india_accidents: number;
+  mpc_accidents_share_pct: number;
+  mpc_killed: number;
+  all_india_killed: number;
+  mpc_killed_share_pct: number;
+  mpc_injured: number;
+  all_india_injured: number;
+  mpc_injured_share_pct: number;
+  mpc_severity: number;
+  all_india_severity: number;
+}
+
+export interface Morth2025Response {
+  source: string;
+  years: string;
+  record_count: {
+    states: number;
+    safety_factors: number;
+    time_of_day: number;
+    monthly: number;
+    national_long_term: number;
+    million_plus_summary: number;
+  };
+  metadata: {
+    title: string;
+    publisher: string;
+    published_date: string;
+    source_url: string;
+    pdf_sha256: string;
+    licence_note: string;
+    years: string;
+    separation_rule: string;
+  };
+  national_totals_5yr: Array<{
+    year: number;
+    accidents: number;
+    killed: number;
+    injured: number;
+    severity: number;
+  }>;
+  limitations: string[];
+  states: Morth2025StateRow[];
+  safety: {
+    traffic_violation: Morth2025SafetyItem[];
+    junction_type: Morth2025SafetyItem[];
+    weather_condition: Morth2025SafetyItem[];
+    safety_devices: Morth2025SafetyItem[];
+  };
+  time_of_day: Morth2025TimeBandRow[];
+  monthly: Morth2025MonthlyRow[];
+  trends: Morth2025TrendRow[];
+  cities: Morth2025CitySummaryRow[];
+  reporting_bias_benchmark: {
+    available: boolean;
+    note?: string;
+    by_year?: Array<{
+      year: number;
+      news_crashes_total: number;
+      news_crashes_mpc: number;
+      news_crashes_mpc_share_pct: number;
+      news_killed_total: number;
+      news_killed_mpc: number;
+      news_killed_mpc_share_pct: number;
+      official_killed_total: number;
+      official_killed_mpc: number;
+      official_killed_mpc_share_pct: number;
+      share_diff_pp: number;
+      ratio_news_to_official: number | null;
+    }>;
+  };
+}
+
+export function fetchMorth2025(): Promise<Morth2025Response> {
+  return fetchJson<Morth2025Response>("/api/morth2025");
+}
+

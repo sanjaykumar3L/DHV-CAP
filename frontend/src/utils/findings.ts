@@ -83,11 +83,13 @@ export function stateReportsFinding(
   const ordered = [...counts.entries()].sort((a, b) => b[1] - a[1]);
   const topN = ordered.slice(0, 10);
   const topNSum = topN.reduce((s, [, v]) => s + v, 0);
-  const [leadState, leadCount] = ordered[0];
   if (mode === "treemap") {
     return `${ordered.length} states/UTs shown; top ${topN.length} hold ${fmtPct(topNSum, rows.length)} of reports. News reports, not road risk.`;
   }
-  return `${leadState} leads with ${leadCount.toLocaleString()} reports (top ${topN.length}: ${fmtPct(topNSum, rows.length)} of view). News reports, not road risk.`;
+  if (ordered.length === 1) {
+    return `1 state/UT in this filter (${rows.length.toLocaleString()} reports). News reports, not road risk.`;
+  }
+  return `Top ${topN.length} of ${ordered.length} states/UTs hold ${fmtPct(topNSum, rows.length)} of reports (${topNSum.toLocaleString()} of ${rows.length.toLocaleString()}). News reports, not road risk.`;
 }
 
 export function weekdayFinding(items: DistributionItem[] | undefined): string {
@@ -153,3 +155,155 @@ export function genderFinding(items: DistributionItem[] | undefined): string {
   const note = parts.length > 0 ? ` ${parts.join("; ")} (missing values kept).` : " Missing values kept.";
   return `Largest: ${top.label} (${top.count.toLocaleString()}, ${top.share_pct}%).${note}`;
 }
+
+// --- Dynamic finding-driven chart titles (neutral fallback on empty or tied results) ---
+
+function isUniqueTop<T>(items: T[], valueOf: (item: T) => number): T | null {
+  if (items.length === 0) return null;
+  let maxVal = -Infinity;
+  let topItem: T | null = null;
+  let maxCount = 0;
+  for (const item of items) {
+    const v = valueOf(item);
+    if (v > maxVal) {
+      maxVal = v;
+      topItem = item;
+      maxCount = 1;
+    } else if (v === maxVal) {
+      maxCount += 1;
+    }
+  }
+  if (maxVal <= 0 || maxCount !== 1) return null;
+  return topItem;
+}
+
+export function fatalityShareTitle(rows: CrashFeatureProperties[]): string {
+  if (rows.length === 0) return "Fatality band shares";
+  const totalKilled = rows.reduce((s, r) => s + (Number(r.killed) || 0), 0);
+  if (totalKilled <= 0) return "Fatality band shares";
+  const b4 = rows.filter((r) => r.fatality_band === "4+");
+  const b4Killed = b4.reduce((s, r) => s + (Number(r.killed) || 0), 0);
+  if (b4.length > 0 && b4.length < rows.length) {
+    return `4+ killed: ${fmtPct(b4.length, rows.length)} of crashes, ${fmtPct(b4Killed, totalKilled)} of deaths`;
+  }
+  const uniqueBands = new Set(rows.map((r) => r.fatality_band));
+  if (uniqueBands.size === 1) {
+    const only = [...uniqueBands][0];
+    return `Filtered to ${only} killed crashes (${rows.length.toLocaleString()} reports)`;
+  }
+  const b1 = rows.filter((r) => r.fatality_band === "1");
+  const b1Killed = b1.reduce((s, r) => s + (Number(r.killed) || 0), 0);
+  return `1 killed: ${fmtPct(b1.length, rows.length)} of crashes, ${fmtPct(b1Killed, totalKilled)} of deaths`;
+}
+
+export function rankedTopTitle(
+  items: Array<{ label: string; count: number }>,
+  neutralTitle: string,
+  suffix: string,
+  totalCount?: number
+): string {
+  if (items.length === 0) return neutralTitle;
+  const top = isUniqueTop(items, (i) => i.count);
+  if (!top) return neutralTitle;
+  const total =
+    typeof totalCount === "number" && totalCount > 0
+      ? totalCount
+      : items.reduce((s, i) => s + i.count, 0);
+  return `${top.label} leads with ${top.count.toLocaleString()} ${suffix} (${fmtPct(top.count, total)})`;
+}
+
+export function stateShareTitle(rows: CrashFeatureProperties[]): string {
+  if (rows.length === 0) return "Reported fatal crashes by state / UT";
+  const counts = new Map<string, number>();
+  for (const r of rows) counts.set(r.state, (counts.get(r.state) ?? 0) + 1);
+  const arr = [...counts.entries()].map(([label, count]) => ({ label, count }));
+  const top = isUniqueTop(arr, (x) => x.count);
+  if (!top) return "Reported fatal crashes by state / UT";
+  if (arr.length === 1) return `${top.label}: ${top.count.toLocaleString()} reported fatal crashes`;
+  return `${top.label} leads with ${top.count.toLocaleString()} reports (${fmtPct(top.count, rows.length)})`;
+}
+
+export function heatmapTopPairTitle(
+  peakCount: number,
+  topPairs: Array<{ v1: string; v2: string }>
+): string {
+  if (peakCount <= 0 || topPairs.length === 0) {
+    return "Victim's Mode vs Striking Vehicle / Object";
+  }
+  if (topPairs.length > 1) {
+    return `Victim's Mode vs Striking Object — ${topPairs.length} pairs tied at ${peakCount.toLocaleString()}`;
+  }
+  const { v1, v2 } = topPairs[0];
+  return `${v1} × ${v2} leads reported pairs (${peakCount.toLocaleString()} crashes)`;
+}
+
+export const MIN_SHARE_TITLE_GROUP_N = 30;
+
+export function categoryShareTitle(
+  groups: Array<{ label: string; total: number; targetCount: number }>,
+  targetLabel: string,
+  neutralTitle: string,
+  minGroupSize = MIN_SHARE_TITLE_GROUP_N
+): string {
+  const valid = groups.filter((g) => g.total >= minGroupSize);
+  if (valid.length < 2) return neutralTitle;
+  const enriched = valid.map((g) => ({
+    ...g,
+    pct: (g.targetCount / g.total) * 100,
+  }));
+  const top = isUniqueTop(enriched, (g) => g.pct);
+  if (!top) return neutralTitle;
+  return `${top.label} has the highest ${targetLabel} share (${top.pct.toFixed(1)}%)`;
+}
+
+/**
+ * Keep the top `limit` categories and bucket any remainder into a combined label.
+ * Avoids colliding with an existing category label (case-insensitive) in the kept top set.
+ */
+export function groupSecondVarCategories(
+  values: string[],
+  limit = 6,
+  remainderLabel = "Remaining categories"
+): {
+  labels: string[];
+  otherLabel: string | null;
+  mapCategory: (val: string) => string;
+} {
+  const counts = new Map<string, number>();
+  for (const v of values) {
+    counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  const ordered = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  if (ordered.length <= limit) {
+    return {
+      labels: ordered.map(([k]) => k),
+      otherLabel: null,
+      mapCategory: (val: string) => val,
+    };
+  }
+  const topLabels = ordered.slice(0, limit).map(([k]) => k);
+  const topSet = new Set(topLabels);
+  const lowerTop = new Set(topLabels.map((k) => k.trim().toLowerCase()));
+  const candidates = [remainderLabel, "Remaining (grouped)", "All other remaining"];
+  const otherLabel =
+    candidates.find((c) => !lowerTop.has(c.toLowerCase())) ?? "Remaining (grouped)";
+  return {
+    labels: [...topLabels, otherLabel],
+    otherLabel,
+    mapCategory: (val: string) => (topSet.has(val) ? val : otherLabel),
+  };
+}
+
+export function morthTopBarTitle(
+  items: Array<{ label: string; value: number }>,
+  yearLabel: string,
+  metricWord: string,
+  neutralTitle: string
+): string {
+  const total = items.reduce((s, i) => s + i.value, 0);
+  if (items.length === 0 || total <= 0) return neutralTitle;
+  const top = isUniqueTop(items, (i) => i.value);
+  if (!top) return neutralTitle;
+  return `${top.label} accounts for ${fmtPct(top.value, total)} of ${yearLabel} ${metricWord}`;
+}
+

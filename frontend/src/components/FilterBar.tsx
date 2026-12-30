@@ -86,7 +86,7 @@ export function FilterBar({ filters, meta, onChange, onReset }: FilterBarProps) 
       aria-label="Filters"
       className="sticky top-0 z-20 mb-3 rounded-xl border px-3 py-2 backdrop-blur-md"
       style={{
-        backgroundColor: "color-mix(in srgb, var(--surface-card) 92%, transparent)",
+        backgroundColor: "color-mix(in srgb, var(--surface-card) 97%, transparent)",
         borderColor: "var(--border-color)",
         boxShadow: "var(--shadow-card)",
       }}

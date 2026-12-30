@@ -9,6 +9,24 @@ This repository commits **only** raw datasets whose original source page explici
 | `News Crashes.xlsx` | [Mendeley Data V7](https://data.mendeley.com/datasets/bc5sv6wnd9/7) (`doi:10.17632/bc5sv6wnd9.7`, published 27 Jan 2025; companion article: [Data in Brief 2025, 60:111578](https://pmc.ncbi.nlm.nih.gov/articles/PMC12098169/)) | **CC BY 4.0** (verified on Mendeley Data source page) | **Allowed** (committed unmodified) | `02ece51f1c04ea44fe3ccbafac150e4c937be79b1d5c1216dc68ab32c66a4228` | Ashutosh, Ashutosh; Chand, Sai (2025), “Media Reported Road Traffic Crash Data”, Mendeley Data, V7, doi: `10.17632/bc5sv6wnd9.7` (CC BY 4.0). Underlying articles reported by *The Times of India* (2022–2023). |
 | `Data Dictionary.xlsx` | [Mendeley Data V7](https://data.mendeley.com/datasets/bc5sv6wnd9/7) (`doi:10.17632/bc5sv6wnd9.7`, published 27 Jan 2025) | **CC BY 4.0** (verified on Mendeley Data source page) | **Allowed** (committed unmodified) | `60d5e5e0e7850b5edc2157b229fec6cbeee037985782599a3bdda7efb1d51770` | Ashutosh, Ashutosh; Chand, Sai (2025), “Media Reported Road Traffic Crash Data”, Mendeley Data, V7, doi: `10.17632/bc5sv6wnd9.7` (CC BY 4.0). |
 
+## Official MoRTH 2025 Extracted Tables (`data/raw/morth_2025/`)
+
+Six compact CSV tables extracted reproducibly via [`pipeline/extract_morth_2025.py`](pipeline/extract_morth_2025.py) from the official Ministry of Road Transport and Highways (MoRTH) publication ***Road Accidents in India 2025*** (Transport Research Wing, Government of India, published **11 Dec 2026**). Every table is strictly cross-checked against printed official totals and kept **separate** from `News Crashes.xlsx` and legacy files.
+
+- **Source PDF:** [Road Accidents in India 2025 (`morth.gov.in`)](https://morth.gov.in/backend/documents/uploaded/Road%20Accidents%20in%20India%202025.pdf)
+- **PDF SHA-256:** `39d30468012632ab3b8b6210636b208b69ddf118011673b84b0d4a2393ac19a4` (9.6 MB; PDF itself is not committed)
+- **Reuse / Attribution Note:** MoRTH affiliate policy ([`iahe.morth.gov.in/en/website-policies`](https://iahe.morth.gov.in/en/website-policies)) states: *"Material featured on this site may be reproduced free of charge in any format or media without requiring specific permission. This is subject to the material being reproduced accurately and not being used in a derogatory manner or in a misleading context… the source must be prominently acknowledged."* (Note: `morth.gov.in/en/copyright-policy` returned an empty JS shell during static review.)
+- **Required Credit:** Transport Research Wing, Ministry of Road Transport and Highways (MoRTH), Government of India, *Road Accidents in India 2025* (published 11 Dec 2026).
+
+| File (`data/raw/morth_2025/`) | Source Table(s) | Rows | Coverage & Notes |
+| :--- | :--- | ---: | :--- |
+| `morth_2025_state_totals.csv` | Tables 5.1, 5.6 | 36 | All 36 States/UTs × 2021–2025 (post-2019 boundaries: `Ladakh` separate, `DNHDD` merged), plus 2025 severity (killed/100 accidents) |
+| `morth_2025_safety_factors.csv` | Tables 3.1, 3.3, 3.6, 3.8 | 38 | Traffic violations (2024–2025), road junctions (2024–2025), weather (2024–2025), helmet/seatbelt non-use (2025) |
+| `morth_2025_time_of_day.csv` | Table 7.3 | 9 | Eight 3-hour bands + Unknown Time × 2021–2025 accidents |
+| `morth_2025_monthly.csv` | Table 7.2 | 12 | Jan–Dec accidents & killed × 2021–2025 |
+| `morth_2025_national_long_term.csv` | Table 1.8 | 35 | 1970, 1980, 1990, 1994–2025; `2023–2025` registered vehicles & vehicle-normalized rates marked *Data not available* (left blank) |
+| `morth_2025_million_plus_summary.csv` | Table 6.1 | 5 | 2021–2025 million-plus cities vs All-India accidents, killed, injured, shares, and severity |
+
 ## Not Committed (Place Manually in `data/raw/`)
 
 These four supporting files are **not** committed because their exact upload/source-page licence terms could not be directly verified on the source page:

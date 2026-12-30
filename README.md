@@ -22,9 +22,10 @@ An interactive, local-first road safety analytics platform combining official In
 
 ## Required Raw Datasets (`data/raw/`)
 
-### Already Included in This Repository (Verified CC BY 4.0)
-1. `News Crashes.xlsx` (primary fatal crash dataset, Times of India, 2021-12-30 to 2023-12-30; Mendeley Data V7)
-2. `Data Dictionary.xlsx` (variable descriptions for `News Crashes.xlsx`; Mendeley Data V7)
+### Already Included in This Repository
+1. `News Crashes.xlsx` (primary fatal crash dataset, Times of India, 2021-12-30 to 2023-12-30; Mendeley Data V7, **CC BY 4.0**)
+2. `Data Dictionary.xlsx` (variable descriptions for `News Crashes.xlsx`; Mendeley Data V7, **CC BY 4.0**)
+3. `data/raw/morth_2025/*.csv` — 6 compact tables extracted from official MoRTH ***Road Accidents in India 2025*** (published 11 Dec 2026; verified totals, kept strictly separate; see [`DATA_SOURCES.md`](DATA_SOURCES.md))
 
 ### Must Be Added by Hand to `data/raw/`
 These 4 supporting files are **not** committed because their exact source-page licences are missing or could not be verified directly (see [`DATA_SOURCES.md`](DATA_SOURCES.md)):
@@ -56,17 +57,19 @@ Do **not** add or use `indian_roads_dataset.csv` (skipped) or `accident_predicti
 ```text
 DHV-CAP/
   data/
-    raw/            # 2 CC BY 4.0 files committed; add 4 supporting files manually
-    processed/      # Generated Parquet, GeoJSON, analysis JSON, evaluation_pairs.json
+    raw/            # 2 CC BY 4.0 files + morth_2025/ CSVs committed; add 4 supporting files manually
+    processed/      # Generated Parquet, GeoJSON, analysis JSON, morth_2025.json, evaluation_pairs.json
   pipeline/
-    audit.py        # Phase 1: audit data/raw/ against Section 7
-    clean.py        # Phase 2: clean, flag, and write quality report
-    integrate.py    # Phase 3: spatial join (EPSG:4326 storage, EPSG:7755 distances)
-    analyse.py      # Phase 4: stats, STL, choropleth, DBSCAN sensitivity
-    eval_pairs.py   # Phase 8: compute & verify fair Evaluation Lab pairs
+    audit.py              # Phase 1: audit data/raw/ against Section 7
+    clean.py              # Phase 2: clean, flag, and write quality report
+    integrate.py          # Phase 3: spatial join (EPSG:4326 storage, EPSG:7755 distances)
+    analyse.py            # Phase 4: stats, STL, choropleth, DBSCAN sensitivity
+    eval_pairs.py         # Phase 8: compute & verify fair Evaluation Lab pairs
+    extract_morth_2025.py # Reproducible PDF -> CSV extractor for MoRTH 2025 (requires pdftotext)
+    morth_2025.py         # Validates MoRTH 2025 CSVs & writes data/processed/morth_2025.json
   backend/          # FastAPI app (main.py, routers/, services/, schemas/)
   frontend/         # React + TypeScript + Vite + Tailwind CSS + Plotly + MapLibre
-  tests/            # pytest suite (Phases 0-8) + e2e_playwright.py (Phase 9)
+  tests/            # pytest suite (Phases 0-8 + MoRTH 2025) + e2e_playwright.py (Phase 9)
   reports/          # Markdown & JSON reports for Phases 1-4
   DATA_SOURCES.md   # Source links, licences, checksums, and credits
   run.bat           # Windows one-click launcher (CRLF)
@@ -90,6 +93,7 @@ python -m pipeline.clean       # Phase 2
 python -m pipeline.integrate   # Phase 3 (caches official-outline boundaries)
 python -m pipeline.analyse     # Phase 4
 python -m pipeline.eval_pairs  # Phase 8 (writes data/processed/evaluation_pairs.json)
+python -m pipeline.morth_2025  # Official MoRTH 2025 (writes data/processed/morth_2025.json)
 ```
 
 ### 2. Backend (FastAPI)

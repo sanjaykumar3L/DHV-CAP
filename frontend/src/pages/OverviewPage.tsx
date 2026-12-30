@@ -20,8 +20,11 @@ import {
 } from "../utils/display";
 import {
   fatalityBandFinding,
+  fatalityShareTitle,
+  rankedTopTitle,
   roadTypeFinding,
   stateReportsFinding,
+  stateShareTitle,
   topCategoryFinding,
   weekdayFinding,
 } from "../utils/findings";
@@ -101,7 +104,21 @@ export function OverviewPage({
     };
   }, [filters, onSummaryMeta]);
 
-  const stateTreemap = useMemo(() => {
+  const fatalityShares = useMemo(() => {
+    const bands: Array<"1" | "2-3" | "4+"> = ["1", "2-3", "4+"];
+    const totalCrashes = crashRows.length;
+    const totalKilled = crashRows.reduce((sum, r) => sum + (Number(r.killed) || 0), 0);
+    return bands.map((band) => {
+      const subset = crashRows.filter((r) => r.fatality_band === band);
+      const crashes = subset.length;
+      const killed = subset.reduce((sum, r) => sum + (Number(r.killed) || 0), 0);
+      const crashPct = totalCrashes > 0 ? Number(((crashes / totalCrashes) * 100).toFixed(1)) : 0;
+      const deathPct = totalKilled > 0 ? Number(((killed / totalKilled) * 100).toFixed(1)) : 0;
+      return { band, label: formatFatalityBand(band), crashes, killed, crashPct, deathPct };
+    });
+  }, [crashRows]);
+
+  const stateTop10 = useMemo(() => {
     const counts = new Map<string, { crashes: number; killed: number }>();
     for (const r of crashRows) {
       const prev = counts.get(r.state) ?? { crashes: 0, killed: 0 };
@@ -110,12 +127,22 @@ export function OverviewPage({
       counts.set(r.state, prev);
     }
     const ordered = [...counts.entries()].sort((a, b) => b[1].crashes - a[1].crashes);
-    return {
-      labels: ordered.map(([st]) => st),
-      values: ordered.map(([, v]) => v.crashes),
-      killed: ordered.map(([, v]) => v.killed),
-      totalStates: ordered.length,
-    };
+    const top10 = ordered.slice(0, 10).map(([label, v]) => ({
+      label,
+      crashes: v.crashes,
+      killed: v.killed,
+      isOthers: false,
+    }));
+    const rest = ordered.slice(10);
+    if (rest.length > 0) {
+      top10.push({
+        label: `Others (${rest.length} states/UTs)`,
+        crashes: rest.reduce((s, [, v]) => s + v.crashes, 0),
+        killed: rest.reduce((s, [, v]) => s + v.killed, 0),
+        isOthers: true,
+      });
+    }
+    return { items: top10, totalStates: ordered.length };
   }, [crashRows]);
 
   if (loading) {
@@ -177,11 +204,11 @@ export function OverviewPage({
   const fbItems = d.fatality_band ?? [];
   const rtItems = d.road_type ?? [];
   const rtReadableItems = rtItems.map((i) => ({ ...i, label: formatRoadType(i.label) }));
-  const stateItems = (d.state_top15 ?? []).slice(0, 10);
   const crashItems = (d.crash_type ?? []).slice(0, 8);
   const wdItems = d.crash_weekday ?? [];
 
   const toggleFilter = (key: "state" | "road_type" | "fatality_band", label: string) => {
+    if (key === "state" && label.startsWith("Others (")) return;
     const val =
       key === "road_type"
         ? roadTypeCodeFromLabel(label)
@@ -271,53 +298,69 @@ export function OverviewPage({
         ))}
       </section>
 
-      {/* First row: Fatality Band + Road Type */}
+      {/* First row: Fatality Band 100% Stacked Shares + Road Type */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ChartCard
-          title="Fatality Band (Magnitude, Not Severity Class)"
+          title={fatalityShareTitle(crashRows)}
           finding={fatalityBandFinding(fbItems, crashRows)}
           source={src}
           years={yrs}
           recordCount={n}
-          tag="Fatal only"
-          hint="Click bar"
+          tag="Fatal only · 100% share"
+          hint="Click segment"
         >
           <PlotlyChart
-            ariaLabel="Bar chart of fatal crashes by fatality band"
+            ariaLabel="Horizontal 100% stacked bar chart comparing fatality band shares of crashes and deaths"
             height={215}
-            onBarClick={(lbl) => toggleFilter("fatality_band", lbl)}
-            data={[
-              {
+            onSegmentClick={(seriesName) => toggleFilter("fatality_band", seriesName)}
+            data={fatalityShares.map((fb) => {
+              const isDimmed = Boolean(filters.fatality_band && filters.fatality_band !== fb.band);
+              const segTextColor =
+                theme === "dark"
+                  ? "#0f172a"
+                  : fb.band === "2-3"
+                  ? "#0f172a"
+                  : "#ffffff";
+              return {
                 type: "bar",
-                x: fbItems.map((i) => formatFatalityBand(i.label)),
-                y: fbItems.map((i) => i.count),
-                marker: {
-                  color: fbItems.map((i) => {
-                    if (filters.fatality_band && filters.fatality_band !== i.label) {
-                      return colors.muted;
-                    }
-                    return (
-                      colors.fatalityBand[i.label as "1" | "2-3" | "4+"] ?? colors.fatalityBand["4+"]
-                    );
-                  }),
+                orientation: "h",
+                name: fb.label,
+                y: ["Share of deaths", "Share of crashes"],
+                x: [fb.deathPct, fb.crashPct],
+                customdata: [fb.killed, fb.crashes],
+                text: [
+                  fb.deathPct >= 5 ? `${fb.deathPct.toFixed(1)}%` : "",
+                  fb.crashPct >= 5 ? `${fb.crashPct.toFixed(1)}%` : "",
+                ],
+                textposition: "inside",
+                insidetextanchor: "middle",
+                textfont: {
+                  color: isDimmed ? (theme === "dark" ? "#0f172a" : "#ffffff") : segTextColor,
+                  size: 11.5,
                 },
-                hovertemplate: "%{x}: %{y:,} crashes<extra></extra>",
-              },
-            ]}
+                marker: {
+                  color: isDimmed ? colors.muted : colors.fatalityBand[fb.band],
+                  line: { width: 1, color: theme === "dark" ? "#131c2e" : "#ffffff" },
+                },
+                hovertemplate: `%{y} · ${fb.label}: %{x:.1f}% (%{customdata:,})<extra></extra>`,
+              } as Plotly.Data;
+            })}
             layout={{
-              margin: { l: 46, r: 12, t: 8, b: 36 },
+              barmode: "stack",
+              legend: { orientation: "h", y: 1.18, yanchor: "bottom", x: 0, traceorder: "normal" },
+              margin: { l: 110, r: 14, t: 38, b: 36 },
               xaxis: {
-                type: "category",
-                categoryorder: "array",
-                categoryarray: ["1 killed", "2–3 killed", "4+ killed"],
+                title: { text: "Share (%)" },
+                range: [0, 100],
+                ticksuffix: "%",
               },
-              yaxis: { title: { text: "Crashes" } },
+              yaxis: { type: "category", automargin: true },
             }}
           />
         </ChartCard>
 
         <ChartCard
-          title="Road Type"
+          title={rankedTopTitle(rtReadableItems, "Reported fatal crashes by road type", "reports", n)}
           finding={roadTypeFinding(crashRows, rtReadableItems)}
           source={src}
           years={yrs}
@@ -347,94 +390,57 @@ export function OverviewPage({
             ]}
             layout={{
               margin: { l: 46, r: 12, t: 8, b: 36 },
-              xaxis: { type: "category" },
+              xaxis: { type: "category", showgrid: false },
               yaxis: { title: { text: "Crashes" } },
             }}
           />
         </ChartCard>
       </div>
 
-      {/* State Treemap */}
-      <ChartCard
-        title="State Share Treemap — All States & UTs (Reported Crashes, Not Risk)"
-        finding={stateReportsFinding(crashRows, "treemap")}
-        source={src}
-        years={yrs}
-        recordCount={n}
-        tag="Not road risk"
-        action={mapLink}
-      >
-        <PlotlyChart
-          ariaLabel="Treemap of reported fatal crashes across all states and union territories"
-          height={285}
-          onBarClick={(lbl) => toggleFilter("state", lbl)}
-          data={[
-            {
-              type: "treemap",
-              labels: stateTreemap.labels,
-              parents: stateTreemap.labels.map(() => ""),
-              values: stateTreemap.values,
-              branchvalues: "total",
-              customdata: stateTreemap.killed,
-              texttemplate: "<b>%{label}</b><br>%{value:,}",
-              hovertemplate:
-                "<b>%{label}</b><br>Crashes: %{value:,} (%{percentRoot:.1%})<br>Killed: %{customdata:,}<extra></extra>",
-              pathbar: { visible: false },
-              root: { color: "rgba(0,0,0,0)" },
-              tiling: { pad: 0 },
-              marker: {
-                pad: { t: 0, l: 0, r: 0, b: 0 },
-                colors: stateTreemap.values,
-                colorscale: theme === "dark" ? "Viridis" : "YlGnBu",
-                reversescale: theme !== "dark",
-                showscale: false,
-                line: { width: 1, color: theme === "dark" ? "#0f172a" : "#ffffff" },
-              },
-            } as unknown as Plotly.Data,
-          ]}
-          layout={{ margin: { l: 0, r: 0, t: 0, b: 0 } }}
-        />
-      </ChartCard>
-
-      {/* Secondary row: Top 10 States + Top Crash Types */}
+      {/* Secondary row: Top 10 States + Others (replaces Treemap & duplicate Top 10 card) + Top Crash Types */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ChartCard
-          title="Top 10 States — Ranked Count (Reported Crashes, Not Risk)"
+          title={stateShareTitle(crashRows)}
           finding={stateReportsFinding(crashRows, "top10")}
           source={src}
           years={yrs}
           recordCount={n}
-          tag="Ranked count"
-          hint="Click bar"
+          tag="Not road risk"
+          hint="Click state"
+          action={mapLink}
         >
           <PlotlyChart
-            ariaLabel="Horizontal bar chart of top states by reported fatal crashes"
-            height={255}
+            ariaLabel="Horizontal bar chart of top 10 states and UTs plus Others by reported fatal crashes"
+            height={285}
             onBarClick={(lbl) => toggleFilter("state", lbl)}
             data={[
               {
                 type: "bar",
                 orientation: "h",
-                y: [...stateItems].reverse().map((i) => i.label),
-                x: [...stateItems].reverse().map((i) => i.count),
+                y: [...stateTop10.items].reverse().map((i) => i.label),
+                x: [...stateTop10.items].reverse().map((i) => i.crashes),
+                customdata: [...stateTop10.items].reverse().map((i) => i.killed),
                 marker: {
-                  color: [...stateItems].reverse().map((i) => {
+                  color: [...stateTop10.items].reverse().map((i) => {
+                    if (i.isOthers) return colors.muted;
                     if (filters.state && filters.state !== i.label) return colors.muted;
                     return colors.crashes;
                   }),
                 },
-                hovertemplate: "%{y}: %{x:,} reported fatal crashes<extra></extra>",
+                hovertemplate:
+                  "<b>%{y}</b><br>Reported fatal crashes: %{x:,}<br>Killed: %{customdata:,}<extra></extra>",
               },
             ]}
             layout={{
-              margin: { l: 120, r: 16, t: 8, b: 36 },
-              xaxis: { title: { text: "Reported fatal crashes" } },
+              margin: { l: 132, r: 16, t: 8, b: 36 },
+              xaxis: { title: { text: "Reported fatal crashes" }, rangemode: "tozero" },
+              yaxis: { type: "category", automargin: true },
             }}
           />
         </ChartCard>
 
         <ChartCard
-          title="Top Crash Types"
+          title={rankedTopTitle(crashItems, "Reported fatal crashes by crash type", "crashes", n)}
           finding={topCategoryFinding(
             crashItems,
             "crash type",
@@ -458,7 +464,7 @@ export function OverviewPage({
         >
           <PlotlyChart
             ariaLabel="Horizontal bar chart of top crash types"
-            height={255}
+            height={285}
             data={[
               {
                 type: "bar",
@@ -471,14 +477,15 @@ export function OverviewPage({
             ]}
             layout={{
               margin: { l: 140, r: 16, t: 8, b: 36 },
-              xaxis: { title: { text: "Crashes" } },
+              xaxis: { title: { text: "Crashes" }, rangemode: "tozero" },
+              yaxis: { type: "category", automargin: true },
             }}
           />
         </ChartCard>
       </div>
 
       <ChartCard
-        title="Day of Week (Derived from Crash Date)"
+        title={rankedTopTitle(wdItems, "Reported fatal crashes by day of week", "crashes", n)}
         finding={weekdayFinding(wdItems)}
         source={src}
         years={yrs}
@@ -498,7 +505,8 @@ export function OverviewPage({
             },
           ]}
           layout={{
-            yaxis: { title: { text: "Crashes" } },
+            xaxis: { showgrid: false },
+            yaxis: { title: { text: "Crashes" }, rangemode: "tozero" },
           }}
         />
       </ChartCard>

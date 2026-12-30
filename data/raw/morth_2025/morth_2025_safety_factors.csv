@@ -1,0 +1,39 @@
+factor_group,category,year,accidents,killed,injured,source_table
+traffic_violation,Over-speeding,2024,345024,124522,334045,Table 3.1
+traffic_violation,Over-speeding,2025,353764,130134,345466,Table 3.1
+traffic_violation,Drunk driving / alcohol & drug,2024,8270,3204,8046,Table 3.1
+traffic_violation,Drunk driving / alcohol & drug,2025,8025,3066,7681,Table 3.1
+traffic_violation,Wrong-side driving / lane indiscipline,2024,22530,8327,22467,Table 3.1
+traffic_violation,Wrong-side driving / lane indiscipline,2025,23795,8751,24303,Table 3.1
+traffic_violation,Jumping red light,2024,1559,528,1648,Table 3.1
+traffic_violation,Jumping red light,2025,1781,555,1912,Table 3.1
+traffic_violation,Use of mobile phone,2024,4935,2002,4831,Table 3.1
+traffic_violation,Use of mobile phone,2025,3969,1772,3714,Table 3.1
+traffic_violation,Others,2024,105389,38592,100404,Table 3.1
+traffic_violation,Others,2025,112611,40491,111245,Table 3.1
+junction_type,T-Junction,2024,39115,11138,37809,Table 3.6
+junction_type,T-Junction,2025,40531,12922,38894,Table 3.6
+junction_type,Y-Junction,2024,14795,5028,13252,Table 3.6
+junction_type,Y-Junction,2025,17027,6340,15990,Table 3.6
+junction_type,Four-arm Junction,2024,19485,5324,17228,Table 3.6
+junction_type,Four-arm Junction,2025,21668,6728,19277,Table 3.6
+junction_type,Staggered Junction,2024,13175,4970,11535,Table 3.6
+junction_type,Staggered Junction,2025,13609,5535,12180,Table 3.6
+junction_type,Roundabout Junction,2024,11462,4252,10535,Table 3.6
+junction_type,Roundabout Junction,2025,11427,4384,10272,Table 3.6
+junction_type,Not at junction / Others,2024,389675,146463,381082,Table 3.6
+junction_type,Not at junction / Others,2025,399683,148860,397708,Table 3.6
+weather_condition,Sunny / clear,2024,372387,128513,365546,Table 3.8
+weather_condition,Sunny / clear,2025,381726,134731,376927,Table 3.8
+weather_condition,Rainy,2024,35284,12665,35540,Table 3.8
+weather_condition,Rainy,2025,38923,14297,40605,Table 3.8
+weather_condition,Foggy & misty,2024,33955,15115,29827,Table 3.8
+weather_condition,Foggy & misty,2025,37513,17015,34040,Table 3.8
+weather_condition,Hail / sleet,2024,4310,1919,3835,Table 3.8
+weather_condition,Hail / sleet,2025,2588,1053,2742,Table 3.8
+weather_condition,Others,2024,41771,18963,36693,Table 3.8
+weather_condition,Others,2025,43195,17673,40007,Table 3.8
+safety_device_helmet,Driver,2025,,43236,69960,Table 3.3
+safety_device_seatbelt,Driver,2025,,7575,17037,Table 3.3
+safety_device_helmet,Passenger,2025,,15925,39405,Table 3.3
+safety_device_seatbelt,Passenger,2025,,7137,22473,Table 3.3

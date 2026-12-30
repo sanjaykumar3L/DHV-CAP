@@ -4,6 +4,20 @@ import { PlotlyChart } from "../charts/PlotlyChart";
 import { ChartCard } from "./ChartCard";
 import { useResolvedTheme } from "./ThemeSelect";
 import { getSemanticColors } from "../utils/display";
+import { morthTopBarTitle } from "../utils/findings";
+
+/** Highlight only the unique maximum bar; mute all others (neutral on ties). */
+function highlightPeakColors(
+  values: number[],
+  accentColor: string,
+  mutedColor: string
+): string[] {
+  if (values.length === 0) return [];
+  const maxVal = Math.max(...values);
+  const maxCount = values.filter((v) => v === maxVal).length;
+  if (maxVal <= 0 || maxCount !== 1) return values.map(() => mutedColor);
+  return values.map((v) => (v === maxVal ? accentColor : mutedColor));
+}
 
 /** Shared data hook — keeps MoRTH 2025 strictly separate from primary crash filters. */
 export function useMorth2025(): {
@@ -138,12 +152,19 @@ export function MorthConditionsSection() {
   const jctMax = Math.max(...jct.killed, 1);
 
   const src = "MoRTH Road Accidents in India 2025 (official police-reported)";
+  const mutedBar = theme === "dark" ? "#475569" : "#cbd5e1";
+
+  const deviceDriverValues = [helmetDriver?.killed ?? 0, beltDriver?.killed ?? 0];
+  const devicePassValues = [helmetPass?.killed ?? 0, beltPass?.killed ?? 0];
+  const allDeviceVals = [...deviceDriverValues, ...devicePassValues];
+  const devicePeak = Math.max(...allDeviceVals, 0);
+  const devicePeakUnique = devicePeak > 0 && allDeviceVals.filter((v) => v === devicePeak).length === 1;
 
   return (
     <section
       id="sec-morth-conditions"
       aria-labelledby="morth-conditions-heading"
-      className="scroll-mt-4 space-y-3 border-s-4 ps-3.5"
+      className="scroll-mt-28 space-y-3 border-s-4 ps-3.5 sm:scroll-mt-20"
       style={{ borderColor: "var(--status-ok)" }}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -184,7 +205,12 @@ export function MorthConditionsSection() {
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ChartCard
-          title={`Traffic Rule Violations — Killed (${year})`}
+          title={morthTopBarTitle(
+            vio.labels.map((label, i) => ({ label, value: vio.killed[i] })),
+            String(year),
+            "deaths",
+            `Traffic rule violations — killed (${year})`
+          )}
           finding={
             vio.top
               ? `${vio.top.category}: ${vio.top.killed.toLocaleString()} killed (${((vio.top.killed / vio.totalKilled) * 100).toFixed(1)}% of ${vio.totalKilled.toLocaleString()}). Police-reported involvement, not sole cause.`
@@ -208,7 +234,7 @@ export function MorthConditionsSection() {
                 text: vio.killed.map((v, i) => `${v.toLocaleString()} (${vio.shares[i]}%)`),
                 textposition: "outside",
                 cliponaxis: false,
-                marker: { color: colors.crashes },
+                marker: { color: highlightPeakColors(vio.killed, colors.crashes, mutedBar) },
                 hovertemplate: "%{y}: %{x:,} killed (%{customdata}%)<extra></extra>",
               },
             ]}
@@ -224,7 +250,11 @@ export function MorthConditionsSection() {
         </ChartCard>
 
         <ChartCard
-          title={`Non-Use of Helmets & Seatbelts — Killed (2025)`}
+          title={
+            helmetTotal + beltTotal > 0 && helmetTotal !== beltTotal
+              ? `${helmetTotal > beltTotal ? "Helmet" : "Seatbelt"} non-use accounts for ${((Math.max(helmetTotal, beltTotal) / (helmetTotal + beltTotal)) * 100).toFixed(1)}% of device-related deaths (2025)`
+              : "Non-use of helmets & seatbelts — killed (2025)"
+          }
           finding={`Helmet non-use: ${helmetTotal.toLocaleString()} killed (incl. ${(helmetDriver?.killed ?? 0).toLocaleString()} drivers). Seatbelt non-use: ${beltTotal.toLocaleString()} killed.`}
           source={`${src}, Table 3.3`}
           years="2025"
@@ -239,34 +269,38 @@ export function MorthConditionsSection() {
                 type: "bar",
                 name: "Driver / Rider",
                 x: ["Helmet not worn", "Seatbelt not worn"],
-                y: [helmetDriver?.killed ?? 0, beltDriver?.killed ?? 0],
-                text: [
-                  (helmetDriver?.killed ?? 0).toLocaleString(),
-                  (beltDriver?.killed ?? 0).toLocaleString(),
-                ],
+                y: deviceDriverValues,
+                text: deviceDriverValues.map((v) => v.toLocaleString()),
                 textposition: "outside",
                 cliponaxis: false,
-                marker: { color: colors.crashes },
+                marker: {
+                  color: deviceDriverValues.map((v) =>
+                    devicePeakUnique && v === devicePeak ? colors.crashes : mutedBar
+                  ),
+                },
                 hovertemplate: "%{x} — Driver/Rider: %{y:,} killed<extra></extra>",
               },
               {
                 type: "bar",
                 name: "Passenger / Pillion",
                 x: ["Helmet not worn", "Seatbelt not worn"],
-                y: [helmetPass?.killed ?? 0, beltPass?.killed ?? 0],
-                text: [
-                  (helmetPass?.killed ?? 0).toLocaleString(),
-                  (beltPass?.killed ?? 0).toLocaleString(),
-                ],
+                y: devicePassValues,
+                text: devicePassValues.map((v) => v.toLocaleString()),
                 textposition: "outside",
                 cliponaxis: false,
-                marker: { color: colors.secondary },
+                marker: {
+                  color: devicePassValues.map((v) =>
+                    devicePeakUnique && v === devicePeak ? colors.crashes : colors.muted
+                  ),
+                  opacity: 0.65,
+                },
                 hovertemplate: "%{x} — Passenger: %{y:,} killed<extra></extra>",
               },
             ]}
             layout={{
               barmode: "group",
               legend: { orientation: "h", y: 1.06, yanchor: "bottom", x: 0 },
+              xaxis: { showgrid: false },
               yaxis: {
                 title: { text: "Persons killed" },
                 range: [0, Math.ceil(deviceMax * 1.24)],
@@ -277,7 +311,12 @@ export function MorthConditionsSection() {
         </ChartCard>
 
         <ChartCard
-          title={`Weather Conditions — Killed (${year})`}
+          title={morthTopBarTitle(
+            wx.labels.map((label, i) => ({ label, value: wx.killed[i] })),
+            String(year),
+            "deaths",
+            `Weather conditions — killed (${year})`
+          )}
           finding={
             wx.top
               ? `${wx.top.category}: ${wx.top.killed.toLocaleString()} killed (${((wx.top.killed / wx.totalKilled) * 100).toFixed(1)}%). Missing in News Crashes.xlsx; clear weather has highest exposure.`
@@ -300,7 +339,7 @@ export function MorthConditionsSection() {
                 text: wx.killed.map((v, i) => `${v.toLocaleString()} (${wx.shares[i]}%)`),
                 textposition: "outside",
                 cliponaxis: false,
-                marker: { color: colors.secondary },
+                marker: { color: highlightPeakColors(wx.killed, colors.secondary, mutedBar) },
                 hovertemplate: "%{y}: %{x:,} killed (%{customdata}%)<extra></extra>",
               },
             ]}
@@ -316,7 +355,12 @@ export function MorthConditionsSection() {
         </ChartCard>
 
         <ChartCard
-          title={`Road Junction Types — Killed (${year})`}
+          title={morthTopBarTitle(
+            jct.labels.map((label, i) => ({ label, value: jct.killed[i] })),
+            String(year),
+            "deaths",
+            `Road junction types — killed (${year})`
+          )}
           finding={
             jct.top
               ? `${jct.top.category}: ${jct.top.killed.toLocaleString()} killed (${((jct.top.killed / jct.totalKilled) * 100).toFixed(1)}%). Missing in News Crashes.xlsx.`
@@ -339,7 +383,7 @@ export function MorthConditionsSection() {
                 text: jct.killed.map((v, i) => `${v.toLocaleString()} (${jct.shares[i]}%)`),
                 textposition: "outside",
                 cliponaxis: false,
-                marker: { color: colors.tertiary },
+                marker: { color: highlightPeakColors(jct.killed, colors.tertiary, mutedBar) },
                 hovertemplate: "%{y}: %{x:,} killed (%{customdata}%)<extra></extra>",
               },
             ]}
@@ -391,12 +435,21 @@ export function MorthTimeSection() {
   const annualTrends = data.trends.filter((r) => r.year >= 1994);
   const sparseTrends = data.trends.filter((r) => r.year < 1994);
   const src = "MoRTH Road Accidents in India 2025 (official; separate from legacy files)";
+  const mutedBar = theme === "dark" ? "#475569" : "#cbd5e1";
+
+  const tod2025Values = tod.map((r) => r.accidents_2025);
+  const tod2025Total = tod2025Values.reduce((s, v) => s + v, 0);
+  const popStart = annualTrends[0];
+  const popEnd = annualTrends[annualTrends.length - 1];
+  const vehRows = annualTrends.filter((r) => r.killed_per_10k_vehicles !== null);
+  const vehStart = vehRows[0];
+  const vehEnd = vehRows[vehRows.length - 1];
 
   return (
     <section
       id="sec-morth-time"
       aria-labelledby="morth-time-heading"
-      className="scroll-mt-4 space-y-3 border-s-4 ps-3.5"
+      className="scroll-mt-6 space-y-3 border-s-4 ps-3.5"
       style={{ borderColor: "var(--status-ok)" }}
     >
       <div>
@@ -413,19 +466,27 @@ export function MorthTimeSection() {
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ChartCard
-          title="3-Hour Time-of-Day Accidents (2021 vs 2025)"
+          title={morthTopBarTitle(
+            tod.map((r) => ({
+              label: r.time_interval.replace("Unknown Time", "Unknown"),
+              value: r.accidents_2025,
+            })),
+            "2025",
+            "accidents",
+            "3-hour time-of-day accidents (2021 vs 2025)"
+          )}
           finding={
-            peakTod
-              ? `Peak band in 2025: ${peakTod.time_interval} (${peakTod.accidents_2025.toLocaleString()} accidents, ${((peakTod.accidents_2025 / 503945) * 100).toFixed(1)}% of total).`
+            peakTod && tod2025Total > 0
+              ? `Peak band in 2025: ${peakTod.time_interval} (${peakTod.accidents_2025.toLocaleString()} accidents, ${((peakTod.accidents_2025 / tod2025Total) * 100).toFixed(1)}% of total). 2021 shown muted for comparison.`
               : "Eight 3-hour bands plus Unknown Time."
           }
           source={`${src}, Table 7.3`}
           years="2021 & 2025"
-          recordCount={503945}
-          tag="2025 total"
+          recordCount={tod2025Total || 503945}
+          tag="Peak highlighted"
         >
           <PlotlyChart
-            ariaLabel="Grouped bar chart of MoRTH 3-hour time-of-day road accidents in 2021 and 2025"
+            ariaLabel="Grouped bar chart of MoRTH 3-hour time-of-day road accidents in 2021 and 2025 highlighting peak band"
             height={250}
             data={[
               {
@@ -433,22 +494,22 @@ export function MorthTimeSection() {
                 name: "2021",
                 x: tod.map((r) => r.time_interval.replace("Unknown Time", "Unknown")),
                 y: tod.map((r) => r.accidents_2021),
-                marker: { color: colors.muted },
+                marker: { color: mutedBar, opacity: 0.7 },
                 hovertemplate: "%{x} (2021): %{y:,} accidents<extra></extra>",
               },
               {
                 type: "bar",
                 name: "2025",
                 x: tod.map((r) => r.time_interval.replace("Unknown Time", "Unknown")),
-                y: tod.map((r) => r.accidents_2025),
-                marker: { color: colors.crashes },
+                y: tod2025Values,
+                marker: { color: highlightPeakColors(tod2025Values, colors.crashes, colors.muted) },
                 hovertemplate: "%{x} (2025): %{y:,} accidents<extra></extra>",
               },
             ]}
             layout={{
               barmode: "group",
               legend: { orientation: "h", y: 1.15 },
-              xaxis: { tickangle: -28 },
+              xaxis: { tickangle: -28, showgrid: false },
               yaxis: { title: { text: "Accidents" }, rangemode: "tozero" },
               margin: { l: 56, r: 16, t: 36, b: 62 },
             }}
@@ -456,7 +517,11 @@ export function MorthTimeSection() {
         </ChartCard>
 
         <ChartCard
-          title="Monthly Accidents & Deaths (2025, with 2022 Baseline)"
+          title={
+            peakMonth2025 && lowMonth2025
+              ? `${peakMonth2025.month} leads 2025 official monthly accidents (${peakMonth2025.accidents_2025.toLocaleString()})`
+              : "Monthly accidents & deaths (2025, with 2022 baseline)"
+          }
           finding={
             peakMonth2025 && lowMonth2025
               ? `2025 peaks in ${peakMonth2025.month} (${peakMonth2025.accidents_2025.toLocaleString()}) and dips in ${lowMonth2025.month} (${lowMonth2025.accidents_2025.toLocaleString()}).`
@@ -464,7 +529,7 @@ export function MorthTimeSection() {
           }
           source={`${src}, Table 7.2`}
           years="2022 & 2025"
-          recordCount={503945}
+          recordCount={tod2025Total || 503945}
         >
           <PlotlyChart
             ariaLabel="Line chart of MoRTH monthly road accidents in 2025 and 2022 with 2025 killed"
@@ -502,7 +567,7 @@ export function MorthTimeSection() {
             ]}
             layout={{
               legend: { orientation: "h", y: 1.15 },
-              xaxis: { type: "category" },
+              xaxis: { type: "category", showgrid: false },
               yaxis: { title: { text: "Count" }, rangemode: "tozero" },
               margin: { l: 56, r: 16, t: 36, b: 42 },
             }}
@@ -511,25 +576,31 @@ export function MorthTimeSection() {
       </div>
 
       <ChartCard
-        title="Normalized National Risk: Deaths per Lakh Pop vs per 10k Vehicles (1970–2025)"
-        finding="2023–2025 registered-vehicle counts are marked 'Data not available' in Table 1.8 and stay blank (never extrapolated). Sparse years 1970–1990 are unjoined."
+        title={
+          popStart && popEnd && vehStart && vehEnd
+            ? `Deaths per lakh pop rose (${popStart.killed_per_lakh_pop} → ${popEnd.killed_per_lakh_pop}) while deaths per 10k vehicles fell (${vehStart.killed_per_10k_vehicles} → ${vehEnd.killed_per_10k_vehicles})`
+            : "Deaths per lakh population and per 10k vehicles (1970–2025)"
+        }
+        finding="Two stacked panels share the calendar-year axis. Sparse years (1970, 1980, 1990) stay unjoined; 2023–2025 vehicle counts are marked 'Data not available' in Table 1.8 and stay blank."
         source={`${src}, Table 1.8`}
         years="1970, 1980, 1990, 1994–2025"
         recordCount={data.trends.length}
-        tag="Honest 2023–25 blanks"
+        tag="Stacked panels · honest blanks"
       >
         <PlotlyChart
-          ariaLabel="Dual-axis line chart of deaths per lakh population and per 10,000 vehicles from 1970 to 2025 with honest missing data gaps"
-          height={260}
+          ariaLabel="Two stacked panels sharing calendar year axis showing deaths per lakh population from 1970 to 2025 and deaths per 10,000 vehicles from 1970 to 2022 with blank 2023-2025 gap"
+          height={340}
           data={[
             {
               type: "scatter",
               mode: "markers",
-              name: "Killed/lakh pop (sparse)",
+              name: "Killed / lakh pop (sparse)",
               x: sparseTrends.map((r) => r.year),
               y: sparseTrends.map((r) => r.killed_per_lakh_pop),
+              xaxis: "x",
+              yaxis: "y",
               marker: { color: colors.tertiary, size: 8, symbol: "circle-open", line: { width: 2, color: colors.tertiary } },
-              hovertemplate: "%{x}: %{y} killed / lakh pop<extra></extra>",
+              hovertemplate: "%{x}: %{y} killed / lakh pop (isolated year)<extra></extra>",
             },
             {
               type: "scatter",
@@ -537,9 +608,23 @@ export function MorthTimeSection() {
               name: "Killed / lakh pop (1994–2025)",
               x: annualTrends.map((r) => r.year),
               y: annualTrends.map((r) => r.killed_per_lakh_pop),
-              line: { color: colors.tertiary, width: 2.2 },
+              xaxis: "x",
+              yaxis: "y",
+              connectgaps: false,
+              line: { color: colors.tertiary, width: 2.3 },
               marker: { size: 4 },
               hovertemplate: "%{x}: %{y} killed / lakh pop<extra></extra>",
+            },
+            {
+              type: "scatter",
+              mode: "markers",
+              name: "Killed / 10k vehicles (sparse)",
+              x: sparseTrends.map((r) => r.year),
+              y: sparseTrends.map((r) => r.killed_per_10k_vehicles),
+              xaxis: "x",
+              yaxis: "y2",
+              marker: { color: colors.secondary, size: 8, symbol: "circle-open", line: { width: 2, color: colors.secondary } },
+              hovertemplate: "%{x}: %{y} killed / 10k vehicles (isolated year)<extra></extra>",
             },
             {
               type: "scatter",
@@ -547,30 +632,65 @@ export function MorthTimeSection() {
               name: "Killed / 10k vehicles (1994–2022)",
               x: annualTrends.map((r) => r.year),
               y: annualTrends.map((r) => r.killed_per_10k_vehicles),
+              xaxis: "x",
               yaxis: "y2",
               connectgaps: false,
-              line: { color: colors.secondary, width: 2.2 },
+              line: { color: colors.secondary, width: 2.3 },
               marker: { size: 4 },
               hovertemplate: "%{x}: %{y} killed / 10k vehicles<extra></extra>",
             },
           ]}
           layout={{
-            legend: { orientation: "h", y: 1.16 },
-            xaxis: { title: { text: "Calendar year" }, range: [1968, 2027] },
+            showlegend: false,
+            annotations: [
+              {
+                text: "<b>Deaths per lakh population</b> (sparse 1970–90 unjoined)",
+                xref: "paper",
+                yref: "paper",
+                x: 0,
+                y: 1.03,
+                showarrow: false,
+                xanchor: "left",
+                font: { size: 11, color: colors.tertiary },
+              },
+              {
+                text: "<b>Deaths per 10,000 registered vehicles</b> (2023–25 blank — data not available)",
+                xref: "paper",
+                yref: "paper",
+                x: 0,
+                y: 0.46,
+                showarrow: false,
+                xanchor: "left",
+                font: { size: 11, color: colors.secondary },
+              },
+            ],
+            shapes: [
+              {
+                type: "rect",
+                xref: "x",
+                yref: "y2 domain",
+                x0: 2022.5,
+                x1: 2025.8,
+                y0: 0,
+                y1: 1,
+                fillcolor: theme === "dark" ? "rgba(148, 163, 184, 0.12)" : "rgba(100, 116, 139, 0.10)",
+                line: { width: 0 },
+                layer: "below",
+              },
+            ],
+            xaxis: { title: { text: "Calendar year" }, range: [1968, 2026.5], anchor: "y2" },
             yaxis: {
-              title: { text: "Killed / lakh pop", font: { color: colors.tertiary } },
-              tickfont: { color: colors.tertiary },
+              domain: [0.56, 0.96],
+              title: { text: "/ lakh pop" },
               rangemode: "tozero",
             },
             yaxis2: {
-              title: { text: "Killed / 10k vehicles", font: { color: colors.secondary } },
-              tickfont: { color: colors.secondary },
-              overlaying: "y",
-              side: "right",
-              showgrid: false,
+              domain: [0, 0.40],
+              title: { text: "/ 10k veh." },
               rangemode: "tozero",
+              anchor: "x",
             },
-            margin: { l: 56, r: 58, t: 42, b: 42 },
+            margin: { l: 58, r: 16, t: 22, b: 42 },
           }}
         />
       </ChartCard>

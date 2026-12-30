@@ -8,10 +8,16 @@ import {
 } from "../api/client";
 import { formatVictimMode } from "./display";
 import {
+  categoryShareTitle,
   fatalityBandFinding,
+  fatalityShareTitle,
   genderFinding,
+  heatmapTopPairTitle,
+  morthTopBarTitle,
+  rankedTopTitle,
   roadTypeFinding,
   stateReportsFinding,
+  stateShareTitle,
   strikingObjectFinding,
   topCategoryFinding,
   victimModeFinding,
@@ -186,5 +192,80 @@ describe("Computed one-line findings", () => {
     ]);
     expect(gd).toContain("Both (multi-victim)");
     expect(gd).toContain("missing values kept");
+  });
+
+  it("computes dynamic chart titles with neutral fallbacks for empty and tied inputs", () => {
+    expect(fatalityShareTitle([])).toBe("Fatality band shares");
+    expect(fatalityShareTitle(SAMPLE_ROWS)).toContain("4+ killed: 33.3% of crashes, 62.5% of deaths");
+
+    expect(rankedTopTitle([], "Neutral", "crashes")).toBe("Neutral");
+    expect(
+      rankedTopTitle(
+        [
+          { label: "A", count: 10 },
+          { label: "B", count: 10 },
+        ],
+        "Neutral",
+        "crashes"
+      )
+    ).toBe("Neutral");
+    expect(
+      rankedTopTitle(
+        [
+          { label: "A", count: 15 },
+          { label: "B", count: 5 },
+        ],
+        "Neutral",
+        "crashes"
+      )
+    ).toContain("A leads with 15 crashes (75.0%)");
+
+    expect(stateShareTitle([])).toBe("Reported fatal crashes by state / UT");
+    expect(stateShareTitle(SAMPLE_ROWS)).toContain("Maharashtra leads with 2 reports");
+
+    expect(heatmapTopPairTitle(0, [])).toBe("Victim's Mode vs Striking Vehicle / Object");
+    expect(heatmapTopPairTitle(12, [{ v1: "Car", v2: "Truck" }])).toBe(
+      "Car × Truck leads reported pairs (12 crashes)"
+    );
+    expect(
+      heatmapTopPairTitle(12, [
+        { v1: "Car", v2: "Truck" },
+        { v1: "Bus", v2: "Tree" },
+      ])
+    ).toContain("2 pairs tied at 12");
+
+    expect(
+      categoryShareTitle(
+        [
+          { label: "NH", total: 10, targetCount: 5 },
+          { label: "OR", total: 10, targetCount: 5 },
+        ],
+        "4+ killed",
+        "Neutral share"
+      )
+    ).toBe("Neutral share");
+    expect(
+      categoryShareTitle(
+        [
+          { label: "NH", total: 10, targetCount: 4 },
+          { label: "OR", total: 20, targetCount: 4 },
+        ],
+        "4+ killed",
+        "Neutral share"
+      )
+    ).toContain("NH has the highest 4+ killed share (40.0%)");
+
+    expect(morthTopBarTitle([], "2025", "deaths", "Neutral MoRTH")).toBe("Neutral MoRTH");
+    expect(
+      morthTopBarTitle(
+        [
+          { label: "Over-speeding", value: 70 },
+          { label: "Others", value: 30 },
+        ],
+        "2025",
+        "deaths",
+        "Neutral MoRTH"
+      )
+    ).toBe("Over-speeding accounts for 70.0% of 2025 deaths");
   });
 });

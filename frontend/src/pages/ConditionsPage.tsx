@@ -21,7 +21,10 @@ import {
   getSemanticColors,
 } from "../utils/display";
 import {
+  categoryShareTitle,
   genderFinding,
+  heatmapTopPairTitle,
+  rankedTopTitle,
   strikingObjectFinding,
   victimModeFinding,
 } from "../utils/findings";
@@ -105,17 +108,27 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
       )
     );
 
-    let peakPair = { v1: "", v2: "", count: 0 };
+    let peakCount = 0;
+    let topPairs: Array<{ v1: string; v2: string }> = [];
     topV1.forEach((x1, i) => {
       topV2.forEach((x2, j) => {
-        if (z[i][j] > peakPair.count) {
-          peakPair = { v1: x1, v2: x2, count: z[i][j] };
+        const val = z[i][j];
+        if (val > peakCount) {
+          peakCount = val;
+          topPairs = [{ v1: x1, v2: x2 }];
+        } else if (val === peakCount && val > 0) {
+          topPairs.push({ v1: x1, v2: x2 });
         }
       });
     });
 
+    const peakPair =
+      topPairs.length > 0
+        ? { v1: topPairs[0].v1, v2: topPairs[0].v2, count: peakCount }
+        : { v1: "", v2: "", count: 0 };
+
     const totalShown = z.reduce((sum, row) => sum + row.reduce((a, b) => a + b, 0), 0);
-    return { topV1, topV2, z, peakPair, totalShown };
+    return { topV1, topV2, z, peakPair, topPairs, totalShown };
   }, [rows]);
 
   const cityStacked = useMemo(() => {
@@ -306,10 +319,12 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
   return (
     <div className="space-y-3.5">
       <ChartCard
-        title="Victim's Mode / Road User vs Striking Vehicle / Object"
+        title={heatmapTopPairTitle(vehicleHeatmap.peakPair.count, vehicleHeatmap.topPairs)}
         finding={
           vehicleHeatmap.peakPair.count > 0
-            ? `Top pair: ${vehicleHeatmap.peakPair.v1} × ${vehicleHeatmap.peakPair.v2} (${vehicleHeatmap.peakPair.count.toLocaleString()} crashes). Covers top 8×8 (${vehicleHeatmap.totalShown.toLocaleString()} of ${n.toLocaleString()}).`
+            ? vehicleHeatmap.topPairs.length > 1
+              ? `${vehicleHeatmap.topPairs.length} tied pairs at ${vehicleHeatmap.peakPair.count.toLocaleString()} crashes. Covers top 8×8 (${vehicleHeatmap.totalShown.toLocaleString()} of ${n.toLocaleString()}).`
+              : `Top pair: ${vehicleHeatmap.peakPair.v1} × ${vehicleHeatmap.peakPair.v2} (${vehicleHeatmap.peakPair.count.toLocaleString()} crashes). Covers top 8×8 (${vehicleHeatmap.totalShown.toLocaleString()} of ${n.toLocaleString()}).`
             : "No matching crashes in current view."
         }
         source={src}
@@ -355,18 +370,31 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
                   <span>Hover or focus any cell for share of current view.</span>
                 )}
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="tabular-nums">0</span>
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-2.5 w-24 rounded-full border"
-                  style={{
-                    backgroundImage: VIRIDIS_GRADIENT_CSS,
-                    borderColor: "var(--border-color)",
-                  }}
-                />
-                <span className="font-medium tabular-nums" style={{ color: "var(--text-primary)" }}>
-                  {vehicleHeatmap.peakPair.count.toLocaleString()} crashes
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2.5 w-3.5 rounded-[3px] border"
+                    style={{
+                      backgroundColor: theme === "dark" ? "#1e293b" : "#e2e8f0",
+                      borderColor: "var(--border-color)",
+                    }}
+                  />
+                  <span className="tabular-nums">0</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="tabular-nums">1</span>
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2.5 w-24 rounded-full border"
+                    style={{
+                      backgroundImage: VIRIDIS_GRADIENT_CSS,
+                      borderColor: "var(--border-color)",
+                    }}
+                  />
+                  <span className="font-medium tabular-nums" style={{ color: "var(--text-primary)" }}>
+                    {vehicleHeatmap.peakPair.count.toLocaleString()} crashes
+                  </span>
                 </span>
               </div>
             </div>
@@ -436,13 +464,21 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
                       </th>
                       {vehicleHeatmap.topV2.map((colLabel, cIdx) => {
                         const val = vehicleHeatmap.z[rIdx][cIdx];
-                        const cellStyle = viridisCellStyle(val, vehicleHeatmap.peakPair.count);
+                        const isZero = val === 0;
+                        const cellStyle = isZero
+                          ? {
+                              backgroundColor: theme === "dark" ? "#1e293b" : "#e2e8f0",
+                              color: theme === "dark" ? "#64748b" : "#64748b",
+                            }
+                          : viridisCellStyle(val, vehicleHeatmap.peakPair.count);
                         const isActive =
                           activeCell?.v1 === rowLabel && activeCell?.v2 === colLabel;
                         const isPeak =
-                          val > 0 &&
-                          rowLabel === vehicleHeatmap.peakPair.v1 &&
-                          colLabel === vehicleHeatmap.peakPair.v2;
+                          val > 0 && val === vehicleHeatmap.peakPair.count;
+                        const peakOutline =
+                          theme === "dark"
+                            ? "0 0 0 2px #f8fafc"
+                            : "0 0 0 2px #0f172a";
                         const pct = n > 0 ? ((val / n) * 100).toFixed(1) : "0.0";
                         return (
                           <td key={`${rowLabel}-${colLabel}`} className="p-0">
@@ -458,12 +494,13 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
                               style={{
                                 backgroundColor: cellStyle.backgroundColor,
                                 color: cellStyle.color,
-                                opacity: val === 0 ? 0.55 : 1,
                                 boxShadow: isActive
                                   ? `0 0 0 2px var(--accent)`
                                   : isPeak
-                                    ? `inset 0 0 0 1.5px rgba(15, 23, 42, 0.55)`
+                                    ? peakOutline
                                     : undefined,
+                                position: isActive || isPeak ? "relative" : undefined,
+                                zIndex: isActive ? 2 : isPeak ? 1 : undefined,
                                 transform: isActive ? "scale(1.03)" : undefined,
                               }}
                             >
@@ -555,7 +592,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ChartCard
-          title="Victim's Mode / Road User (incl. Pedestrians)"
+          title={rankedTopTitle(v1, "Victim's mode / road user (incl. pedestrians)", "crashes")}
           finding={victimModeFinding(v1, n)}
           source={src}
           years={yrs}
@@ -614,7 +651,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         </ChartCard>
 
         <ChartCard
-          title="Striking Vehicle / Object (Vehicle/Object 2)"
+          title={rankedTopTitle(v2, "Striking vehicle / object (Vehicle/Object 2)", "crashes")}
           finding={strikingObjectFinding(v2, n)}
           source={src}
           years={yrs}
@@ -673,7 +710,15 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         </ChartCard>
 
         <ChartCard
-          title="Million-Plus Cities vs All Other Places (by Fatality Band)"
+          title={categoryShareTitle(
+            cityStacked.labels.map((label, idx) => ({
+              label,
+              total: cityStacked.totals[idx] ?? 0,
+              targetCount: cityStacked.series[0]?.counts[idx] ?? 0,
+            })),
+            "1-killed",
+            "Million-plus cities vs all other places (by fatality band)"
+          )}
           finding={cityStacked.finding}
           source={src}
           years={yrs}
@@ -695,6 +740,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
             layout={{
               barmode: "stack",
               legend: { orientation: "h", y: 1.18 },
+              xaxis: { showgrid: false },
               yaxis: { title: { text: "Share of crashes (%)" }, range: [0, 100], ticksuffix: "%" },
               margin: { l: 54, r: 16, t: 32, b: 36 },
             }}
@@ -702,7 +748,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         </ChartCard>
 
         <ChartCard
-          title="Victim Gender (Missing Values Kept)"
+          title={rankedTopTitle(gender, "Victim gender (missing values kept)", "crashes")}
           finding={genderFinding(gender)}
           source={src}
           years={yrs}
@@ -720,7 +766,10 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
                 hovertemplate: "%{x}: %{y:,} crashes<extra></extra>",
               },
             ]}
-            layout={{ yaxis: { title: { text: "Crashes" } } }}
+            layout={{
+              xaxis: { showgrid: false },
+              yaxis: { title: { text: "Crashes" } },
+            }}
           />
         </ChartCard>
       </div>

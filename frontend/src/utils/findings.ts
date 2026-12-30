@@ -83,11 +83,13 @@ export function stateReportsFinding(
   const ordered = [...counts.entries()].sort((a, b) => b[1] - a[1]);
   const topN = ordered.slice(0, 10);
   const topNSum = topN.reduce((s, [, v]) => s + v, 0);
-  const [leadState, leadCount] = ordered[0];
   if (mode === "treemap") {
     return `${ordered.length} states/UTs shown; top ${topN.length} hold ${fmtPct(topNSum, rows.length)} of reports. News reports, not road risk.`;
   }
-  return `${leadState} leads with ${leadCount.toLocaleString()} reports (top ${topN.length}: ${fmtPct(topNSum, rows.length)} of view). News reports, not road risk.`;
+  if (ordered.length === 1) {
+    return `1 state/UT in this filter (${rows.length.toLocaleString()} reports). News reports, not road risk.`;
+  }
+  return `Top ${topN.length} of ${ordered.length} states/UTs hold ${fmtPct(topNSum, rows.length)} of reports (${topNSum.toLocaleString()} of ${rows.length.toLocaleString()}). News reports, not road risk.`;
 }
 
 export function weekdayFinding(items: DistributionItem[] | undefined): string {
@@ -197,12 +199,16 @@ export function fatalityShareTitle(rows: CrashFeatureProperties[]): string {
 export function rankedTopTitle(
   items: Array<{ label: string; count: number }>,
   neutralTitle: string,
-  suffix: string
+  suffix: string,
+  totalCount?: number
 ): string {
   if (items.length === 0) return neutralTitle;
   const top = isUniqueTop(items, (i) => i.count);
   if (!top) return neutralTitle;
-  const total = items.reduce((s, i) => s + i.count, 0);
+  const total =
+    typeof totalCount === "number" && totalCount > 0
+      ? totalCount
+      : items.reduce((s, i) => s + i.count, 0);
   return `${top.label} leads with ${top.count.toLocaleString()} ${suffix} (${fmtPct(top.count, total)})`;
 }
 

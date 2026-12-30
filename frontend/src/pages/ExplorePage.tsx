@@ -148,17 +148,42 @@ export function ExplorePage({ filters }: ExplorePageProps) {
         chartTitle: neutralTitle,
       };
     }
-    const topCats = (field: keyof CrashFeatureProperties, limit = 8) => {
-      if (field === "fatality_band") {
-        const present = new Set(rows.map((r) => displayValue(field, r[field])));
-        return BAND_ORDER.filter((b) => present.has(b));
-      }
+    const countDistinctCats = (field: keyof CrashFeatureProperties) => {
       const m = new Map<string, number>();
       for (const r of rows) {
         const k = displayValue(field, r[field]);
         m.set(k, (m.get(k) ?? 0) + 1);
       }
-      return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map((e) => e[0]);
+      return m;
+    };
+    const topCats = (field: keyof CrashFeatureProperties, limit = 8) => {
+      if (field === "fatality_band") {
+        const present = new Set(rows.map((r) => displayValue(field, r[field])));
+        return BAND_ORDER.filter((b) => present.has(b));
+      }
+      return [...countDistinctCats(field).entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, limit)
+        .map((e) => e[0]);
+    };
+    const omittedAxisNote = (
+      field: keyof CrashFeatureProperties,
+      shownCats: string[]
+    ) => {
+      const dist = countDistinctCats(field);
+      const shownSet = new Set(shownCats);
+      let omittedCats = 0;
+      let omittedRecords = 0;
+      for (const [k, v] of dist.entries()) {
+        if (!shownSet.has(k)) {
+          omittedCats += 1;
+          omittedRecords += v;
+        }
+      }
+      if (omittedCats <= 0) return "";
+      const catWord = omittedCats === 1 ? "category" : "categories";
+      const recWord = omittedRecords === 1 ? "record" : "records";
+      return ` ${omittedCats} ${catWord} (${omittedRecords.toLocaleString()} ${recWord}) left off horizontal axis.`;
     };
 
     if (!ySpec) {
@@ -194,17 +219,19 @@ export function ExplorePage({ filters }: ExplorePageProps) {
       return {
         traces: [{ type: "bar", x: cats, y: counts, marker: { color: barColors } } as Plotly.Data],
         layout: { xaxis: { type: "category", title: { text: xSpec.label }, showgrid: false }, yaxis: { title: { text: "Crashes" } } },
-        finding: `Top: ${cats[0]} (${counts[0].toLocaleString()}, ${topPct}% of view). News reports only; not exposure-adjusted.`,
+        finding: `Top: ${cats[0]} (${counts[0].toLocaleString()}, ${topPct}% of view).${omittedAxisNote(xSpec.id, cats)} News reports only; not exposure-adjusted.`,
         chartTitle: rankedTopTitle(
           cats.map((label, i) => ({ label, count: counts[i] })),
           neutralTitle,
-          "crashes"
+          "crashes",
+          rows.length
         ),
       };
     }
 
     if (xSpec.type === "categorical" && ySpec.type === "categorical") {
       const xs = topCats(xSpec.id, 8);
+      const xOmittedNote = omittedAxisNote(xSpec.id, xs);
       const yGrouped =
         ySpec.id === "fatality_band"
           ? {
@@ -255,8 +282,8 @@ export function ExplorePage({ filters }: ExplorePageProps) {
           },
           finding:
             peakPairs.length === 1
-              ? `Top pair: ${peakPairs[0].x} × ${peakPairs[0].y} (${peakCount.toLocaleString()}). Top ${xs.length}×${ysHeatmap.length} only; association, not causation.`
-              : `Top ${xs.length}×${ysHeatmap.length} contingency counts; association, not causation.`,
+              ? `Top pair: ${peakPairs[0].x} × ${peakPairs[0].y} (${peakCount.toLocaleString()}).${xOmittedNote} Top ${xs.length}×${ysHeatmap.length} only; association, not causation.`
+              : `Top ${xs.length}×${ysHeatmap.length} contingency counts.${xOmittedNote} Association, not causation.`,
           chartTitle:
             peakPairs.length === 1
               ? `${peakPairs[0].x} × ${peakPairs[0].y} leads (${peakCount.toLocaleString()} crashes)`
@@ -328,12 +355,12 @@ export function ExplorePage({ filters }: ExplorePageProps) {
           traces,
           layout: {
             barmode: "stack",
-            legend: { orientation: "h", y: 1.12, yanchor: "bottom", x: 0 },
+            legend: { orientation: "h", y: 1.12, yanchor: "bottom", x: 0, traceorder: "normal" },
             xaxis: { type: "category", title: { text: `${xSpec.label} (with group n)` }, showgrid: false },
             yaxis: { title: { text: "Share of crashes (%)" }, range: [0, 100], ticksuffix: "%" },
             margin: { l: 56, r: 16, t: 44, b: 58 },
           },
-          finding: `Composition (%) within each ${xSpec.label.toLowerCase()} group (total n shown under each bar).${otherNote} News reports only; not exposure-adjusted or causal.`,
+          finding: `Composition (%) within each ${xSpec.label.toLowerCase()} group (total n shown under each bar).${xOmittedNote}${otherNote} News reports only; not exposure-adjusted or causal.`,
           chartTitle: categoryShareTitle(
             xs.map((label, i) => ({
               label,
@@ -378,16 +405,17 @@ export function ExplorePage({ filters }: ExplorePageProps) {
         traces,
         layout: {
           barmode: "group",
-          legend: { orientation: "h", y: 1.12, yanchor: "bottom", x: 0 },
+          legend: { orientation: "h", y: 1.12, yanchor: "bottom", x: 0, traceorder: "normal" },
           xaxis: { type: "category", title: { text: `${xSpec.label} (with group n)` }, showgrid: false },
           yaxis: { title: { text: "Crashes" } },
           margin: { l: 56, r: 16, t: 44, b: 58 },
         },
-        finding: `Joint counts across top ${xs.length} ${xSpec.label.toLowerCase()} groups (n = ${rows.length.toLocaleString()}).${otherNoteCounts} Descriptive, not causal.`,
+        finding: `Joint counts across top ${xs.length} ${xSpec.label.toLowerCase()} groups (n = ${rows.length.toLocaleString()}).${xOmittedNote}${otherNoteCounts} Descriptive, not causal.`,
         chartTitle: rankedTopTitle(
           xs.map((label, i) => ({ label, count: groupTotals[i] })),
           neutralTitle,
-          "crashes"
+          "crashes",
+          rows.length
         ),
       };
     }

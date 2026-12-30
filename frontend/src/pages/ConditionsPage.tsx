@@ -592,7 +592,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ChartCard
-          title={rankedTopTitle(v1, "Victim's mode / road user (incl. pedestrians)", "crashes")}
+          title={rankedTopTitle(v1, "Victim's mode / road user (incl. pedestrians)", "crashes", n)}
           finding={victimModeFinding(v1, n)}
           source={src}
           years={yrs}
@@ -651,7 +651,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         </ChartCard>
 
         <ChartCard
-          title={rankedTopTitle(v2, "Striking vehicle / object (Vehicle/Object 2)", "crashes")}
+          title={rankedTopTitle(v2, "Striking vehicle / object (Vehicle/Object 2)", "crashes", n)}
           finding={strikingObjectFinding(v2, n)}
           source={src}
           years={yrs}
@@ -739,7 +739,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
             }))}
             layout={{
               barmode: "stack",
-              legend: { orientation: "h", y: 1.18 },
+              legend: { orientation: "h", y: 1.18, traceorder: "normal" },
               xaxis: { showgrid: false },
               yaxis: { title: { text: "Share of crashes (%)" }, range: [0, 100], ticksuffix: "%" },
               margin: { l: 54, r: 16, t: 32, b: 36 },
@@ -748,7 +748,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
         </ChartCard>
 
         <ChartCard
-          title={rankedTopTitle(gender, "Victim gender (missing values kept)", "crashes")}
+          title={rankedTopTitle(gender, "Victim gender (missing values kept)", "crashes", n)}
           finding={genderFinding(gender)}
           source={src}
           years={yrs}

@@ -347,7 +347,7 @@ export function OverviewPage({
             })}
             layout={{
               barmode: "stack",
-              legend: { orientation: "h", y: 1.18, yanchor: "bottom", x: 0 },
+              legend: { orientation: "h", y: 1.18, yanchor: "bottom", x: 0, traceorder: "normal" },
               margin: { l: 110, r: 14, t: 38, b: 36 },
               xaxis: {
                 title: { text: "Share (%)" },
@@ -360,7 +360,7 @@ export function OverviewPage({
         </ChartCard>
 
         <ChartCard
-          title={rankedTopTitle(rtReadableItems, "Reported fatal crashes by road type", "reports")}
+          title={rankedTopTitle(rtReadableItems, "Reported fatal crashes by road type", "reports", n)}
           finding={roadTypeFinding(crashRows, rtReadableItems)}
           source={src}
           years={yrs}
@@ -440,7 +440,7 @@ export function OverviewPage({
         </ChartCard>
 
         <ChartCard
-          title={rankedTopTitle(crashItems, "Reported fatal crashes by crash type", "crashes")}
+          title={rankedTopTitle(crashItems, "Reported fatal crashes by crash type", "crashes", n)}
           finding={topCategoryFinding(
             crashItems,
             "crash type",
@@ -485,7 +485,7 @@ export function OverviewPage({
       </div>
 
       <ChartCard
-        title={rankedTopTitle(wdItems, "Reported fatal crashes by day of week", "crashes")}
+        title={rankedTopTitle(wdItems, "Reported fatal crashes by day of week", "crashes", n)}
         finding={weekdayFinding(wdItems)}
         source={src}
         years={yrs}

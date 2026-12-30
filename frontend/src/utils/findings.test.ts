@@ -158,7 +158,8 @@ describe("Computed one-line findings", () => {
     expect(rt).toContain("road length & traffic");
 
     expect(stateReportsFinding(SAMPLE_ROWS, "treemap")).toContain("News reports, not road risk");
-    expect(stateReportsFinding(SAMPLE_ROWS, "top10")).toContain("Maharashtra leads");
+    expect(stateReportsFinding(SAMPLE_ROWS, "top10")).toContain("Top 2 of 2 states/UTs hold 100.0%");
+    expect(stateReportsFinding(SAMPLE_ROWS, "top10")).not.toContain("Maharashtra leads");
     expect(stateReportsFinding(SAMPLE_ROWS, "top10")).toContain("not road risk");
   });
 
@@ -220,6 +221,18 @@ describe("Computed one-line findings", () => {
         "crashes"
       )
     ).toContain("A leads with 15 crashes (75.0%)");
+    // Truncated slice must divide by the full filtered total, not just displayed items
+    expect(
+      rankedTopTitle(
+        [
+          { label: "Head On Collision", count: 642 },
+          { label: "Hit and Run", count: 510 },
+        ],
+        "Neutral",
+        "crashes",
+        2898
+      )
+    ).toBe("Head On Collision leads with 642 crashes (22.2%)");
 
     expect(stateShareTitle([])).toBe("Reported fatal crashes by state / UT");
     expect(stateShareTitle(SAMPLE_ROWS)).toContain("Maharashtra leads with 2 reports");

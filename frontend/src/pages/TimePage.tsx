@@ -156,11 +156,16 @@ export function TimePage() {
           )}
         </div>
         <ChartCard
-          title={
-            fullMonthMax
-              ? `Monthly news reports peak in ${formatYearMonth(fullMonthMax.year_month)} (${fullMonthMax.crashes} crashes)`
-              : "Monthly reported fatal crashes and persons killed"
-          }
+          title={(() => {
+            if (!fullMonthMax) return "Monthly reported fatal crashes and persons killed";
+            const mayPeaks = fullMonths.filter((r) => r.year_month.endsWith("-05"));
+            const crashPeakPart = `Crash peak: ${formatYearMonth(fullMonthMax.year_month)} (${fullMonthMax.crashes})`;
+            if (mayPeaks.length === 0) return crashPeakPart;
+            const mayText = mayPeaks
+              .map((r) => `${formatYearMonth(r.year_month)}: ${r.killed}`)
+              .join(", ");
+            return `${crashPeakPart}; May death peaks: ${mayText} killed`;
+          })()}
           finding={primaryFinding}
           source={primary.source}
           years={primary.years}

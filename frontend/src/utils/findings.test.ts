@@ -13,6 +13,7 @@ import {
   fatalityShareTitle,
   genderFinding,
   groupSecondVarCategories,
+  headOnComparisonSummary,
   heatmapTopPairTitle,
   morthTopBarTitle,
   rankedTopTitle,
@@ -270,7 +271,7 @@ describe("Computed one-line findings", () => {
       )
     ).toBe("Neutral share");
 
-    // Qualifying groups tied -> neutral title
+    // Qualifying groups tied (0 pp diff < 3 pp) -> "similar" wording instead of winner
     expect(
       categoryShareTitle(
         [
@@ -280,7 +281,34 @@ describe("Computed one-line findings", () => {
         "4+ killed",
         "Neutral share"
       )
-    ).toBe("Neutral share");
+    ).toBe("NH and OR have similar 4+ killed shares (25.0% vs 25.0%)");
+
+    // Top two differ by < 3 percentage points (2.2 pp) -> say they are similar
+    expect(
+      categoryShareTitle(
+        [
+          { label: "State highway", total: 200, targetCount: 45 }, // 22.5%
+          { label: "National highway", total: 200, targetCount: 41 }, // 20.5% (2.0 pp gap)
+          { label: "Other roads", total: 200, targetCount: 20 }, // 10.0%
+        ],
+        "Head On Collision",
+        "Neutral share"
+      )
+    ).toBe(
+      "State highway and National highway have similar Head On Collision shares (22.5% vs 20.5%)"
+    );
+
+    // Top two differ by exactly 3.0 pp -> names the higher share
+    expect(
+      categoryShareTitle(
+        [
+          { label: "NH", total: 100, targetCount: 23 }, // 23.0%
+          { label: "OR", total: 100, targetCount: 20 }, // 20.0%
+        ],
+        "4+ killed",
+        "Neutral share"
+      )
+    ).toBe("NH has the highest 4+ killed share (23.0%)");
 
     // Small group with higher % does not beat qualifying groups (n >= 30)
     expect(
@@ -294,6 +322,40 @@ describe("Computed one-line findings", () => {
         "Neutral share"
       )
     ).toBe("NH has the highest 4+ killed share (40.0%)");
+
+    // headOnComparisonSummary: neutral when either group has < 30 crashes
+    const smallRes = headOnComparisonSummary(SAMPLE_ROWS);
+    expect(smallRes.canCompare).toBe(false);
+    expect(smallRes.sentence).toContain("at least 30 crashes are needed");
+
+    // headOnComparisonSummary: < 3 pp difference says "similar"
+    const makeHeadOn = (road_type: "NH" | "OR", total: number, fourPlus: number) =>
+      Array.from({ length: total }, (_, idx) => ({
+        ...SAMPLE_ROWS[1],
+        s_no: 1000 + idx,
+        road_type,
+        crash_type: "Head On Collision",
+        fatality_band: (idx < fourPlus ? "4+" : "1") as "4+" | "1",
+      }));
+    const similarRes = headOnComparisonSummary([
+      ...makeHeadOn("NH", 100, 22), // 22.0%
+      ...makeHeadOn("OR", 100, 20), // 20.0%
+    ]);
+    expect(similarRes.canCompare).toBe(true);
+    expect(similarRes.isSimilar).toBe(true);
+    expect(similarRes.sentence).toContain("similar");
+    expect(similarRes.sentence).toContain("22.0%, 22 of 100");
+    expect(similarRes.sentence).toContain("20.0%, 20 of 100");
+
+    // headOnComparisonSummary: >= 3 pp difference states the higher share with counts
+    const clearRes = headOnComparisonSummary([
+      ...makeHeadOn("NH", 50, 18), // 36.0%
+      ...makeHeadOn("OR", 50, 9), // 18.0%
+    ]);
+    expect(clearRes.canCompare).toBe(true);
+    expect(clearRes.isSimilar).toBe(false);
+    expect(clearRes.sentence).toContain("more common on National highways (36.0%, 18 of 50)");
+    expect(clearRes.sentence).toContain("Other roads (18.0%, 9 of 50)");
 
     expect(morthTopBarTitle([], "2025", "deaths", "Neutral MoRTH")).toBe("Neutral MoRTH");
     expect(

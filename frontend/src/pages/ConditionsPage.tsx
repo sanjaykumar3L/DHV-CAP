@@ -23,6 +23,7 @@ import {
 import {
   categoryShareTitle,
   genderFinding,
+  headOnComparisonSummary,
   heatmapTopPairTitle,
   rankedTopTitle,
   strikingObjectFinding,
@@ -57,8 +58,21 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeCell, setActiveCell] = useState<{ v1: string; v2: string; count: number } | null>(null);
+  const [exploreOpen, setExploreOpen] = useState(false);
   const theme = useResolvedTheme();
   const colors = getSemanticColors(theme);
+
+  useEffect(() => {
+    if (!exploreOpen) return;
+    const raf = requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+    const timer = window.setTimeout(() => window.dispatchEvent(new Event("resize")), 180);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [exploreOpen]);
+
+  const headOnSummary = useMemo(() => headOnComparisonSummary(rows), [rows]);
 
   useEffect(() => {
     let cancelled = false;
@@ -316,8 +330,328 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
     [1, colors.fatalityBand["4+"]],
   ];
 
+  const nhHeadOn = headOnSummary.groups[0];
+  const orHeadOn = headOnSummary.groups[1];
+  const shHeadOn = headOnSummary.groups[2];
+  const headOnEvidenceMax = Math.max(nhHeadOn?.pct ?? 0, orHeadOn?.pct ?? 0, shHeadOn?.pct ?? 0, 1);
+
   return (
     <div className="space-y-3.5">
+      {/* Phase 2: One clear page question, one-sentence plain answer, and simple evidence chart above the fold */}
+      <section aria-labelledby="conditions-page-question" className="analytics-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            className="text-[10.5px] font-semibold uppercase tracking-wide"
+            style={{ color: "var(--accent)" }}
+          >
+            Key question &middot; News reports (fatal crashes only)
+          </span>
+          <span
+            className="rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium tabular-nums"
+            style={{
+              backgroundColor: "var(--surface-subtle)",
+              borderColor: "var(--border-color)",
+              color: "var(--text-muted)",
+            }}
+          >
+            Head-on crashes: {headOnSummary.headOnTotal.toLocaleString()} of {n.toLocaleString()}
+          </span>
+        </div>
+        <h2
+          id="conditions-page-question"
+          className="mt-1 text-lg font-bold tracking-tight sm:text-xl"
+          style={{ color: "var(--text-primary)" }}
+        >
+          Which crashes involve 4 or more deaths most often?
+        </h2>
+        <p
+          className="mt-1.5 max-w-3xl text-sm leading-relaxed"
+          style={{ color: "var(--text-primary)" }}
+        >
+          {headOnSummary.sentence}
+        </p>
+
+        {/* Simple evidence chart: 4+ killed share in reported head-on collisions */}
+        <div className="mt-4 space-y-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+              Share of reported head-on collisions with 4+ deaths
+            </h3>
+            <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+              Denominator: head-on crashes on each road type
+            </span>
+          </div>
+
+          {headOnSummary.headOnTotal === 0 ? (
+            <p
+              className="rounded-lg border px-3 py-3 text-xs"
+              style={{
+                backgroundColor: "var(--surface-subtle)",
+                borderColor: "var(--border-color)",
+                color: "var(--text-muted)",
+              }}
+            >
+              No head-on collisions match the current filters.
+            </p>
+          ) : (
+            <ul
+              aria-label="Horizontal bar chart comparing share of head-on collisions with 4 or more deaths by road type"
+              className="space-y-2"
+            >
+              {headOnSummary.groups.map((grp) => {
+                const isPrimary = grp.code === "NH" || grp.code === "OR";
+                const tooSmall = grp.total < 30;
+                const widthPct =
+                  grp.total > 0 ? Math.max(0, Math.min(100, (grp.pct / headOnEvidenceMax) * 100)) : 0;
+                const barColor =
+                  tooSmall
+                    ? colors.muted
+                    : grp.code === "NH"
+                    ? colors.road.NH
+                    : grp.code === "OR"
+                    ? colors.road.OR
+                    : colors.road.SH;
+                return (
+                  <li
+                    key={grp.code}
+                    className="grid grid-cols-1 gap-1 sm:grid-cols-[165px_1fr_auto] sm:items-center sm:gap-3"
+                  >
+                    <div className="flex items-center justify-between gap-2 sm:justify-start">
+                      <span
+                        className={`text-xs ${isPrimary ? "font-semibold" : "font-medium"}`}
+                        style={{ color: isPrimary ? "var(--text-primary)" : "var(--text-muted)" }}
+                      >
+                        {grp.label}
+                      </span>
+                      {tooSmall && (
+                        <span
+                          className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                          style={{
+                            backgroundColor: "var(--status-warn-soft)",
+                            color: "var(--status-warn)",
+                          }}
+                        >
+                          small n
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      className="h-6 w-full overflow-hidden rounded-md"
+                      style={{ backgroundColor: "var(--surface-subtle)" }}
+                    >
+                      <div
+                        className="h-full rounded-md transition-[width] duration-300"
+                        style={{
+                          width: `${widthPct}%`,
+                          backgroundColor: barColor,
+                          opacity: isPrimary ? 1 : 0.72,
+                        }}
+                      />
+                    </div>
+                    <div className="min-w-[140px] whitespace-nowrap text-xs tabular-nums sm:text-end">
+                      {grp.total > 0 ? (
+                        <>
+                          <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                            {grp.pct.toFixed(1)}%
+                          </span>{" "}
+                          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                            ({grp.fourPlus} of n = {grp.total.toLocaleString()})
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                          No records (n = 0)
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <p
+          className="mt-3 border-t pt-2.5 text-[11px] leading-relaxed"
+          style={{ borderColor: "var(--border-color)", color: "var(--text-muted)" }}
+        >
+          <strong style={{ color: "var(--text-primary)" }}>Keep in mind:</strong> News reports cover fatal crashes only and do not measure traffic volume, road length, or why crashes happen. Comparing groups uses a 3 percentage-point threshold for &ldquo;similar&rdquo; shares and requires at least 30 crashes per group.
+        </p>
+      </section>
+
+      {/* Two supporting charts kept visible by default (everyday wording) */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <ChartCard
+          title={rankedTopTitle(v1, "Who was on the road? (victim's mode)", "crashes", n)}
+          finding={victimModeFinding(v1, n)}
+          source={src}
+          years={yrs}
+          recordCount={n}
+        >
+          {v1.length === 0 ? (
+            <p className="py-8 text-center text-xs" style={{ color: "var(--text-muted)" }}>
+              No matching records.
+            </p>
+          ) : (
+            <ul aria-label="Horizontal bar chart of victim's mode or road user categories including pedestrians" className="space-y-2 py-1">
+              {(() => {
+                const maxV1 = Math.max(...v1.map((x) => x.count), 1);
+                return v1.map((item) => {
+                  const widthPct = Math.max(0, Math.min(100, (item.count / maxV1) * 100));
+                  return (
+                    <li
+                      key={item.label}
+                      className="grid grid-cols-[minmax(128px,162px)_1fr_auto] items-center gap-2.5 text-[11.5px]"
+                      title={`${item.label}: ${item.count.toLocaleString()} crashes (${item.share_pct}%)`}
+                    >
+                      <span className="flex items-center gap-2 font-medium leading-tight" style={{ color: "var(--text-primary)" }}>
+                        <span
+                          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
+                          style={{
+                            backgroundColor: "var(--surface-subtle)",
+                            borderColor: "var(--border-color)",
+                            color: colors.crashes,
+                          }}
+                        >
+                          <RoadEntityIcon kind={getRoadEntityIconKey(item.label)} className="h-3.5 w-3.5" />
+                        </span>
+                        <span>{item.label}</span>
+                      </span>
+                      <span
+                        className="h-5 w-full overflow-hidden rounded-md"
+                        style={{ backgroundColor: "var(--surface-subtle)" }}
+                      >
+                        <span
+                          className="block h-full rounded-md transition-[width] duration-300"
+                          style={{ width: `${widthPct}%`, backgroundColor: colors.crashes }}
+                        />
+                      </span>
+                      <span className="min-w-[96px] whitespace-nowrap text-end tabular-nums" style={{ color: "var(--text-primary)" }}>
+                        <span className="font-semibold">{item.count.toLocaleString()}</span>{" "}
+                        <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                          ({item.share_pct}%)
+                        </span>
+                      </span>
+                    </li>
+                  );
+                });
+              })()}
+            </ul>
+          )}
+        </ChartCard>
+
+        <ChartCard
+          title={rankedTopTitle(v2, "What struck them? (other vehicle or object)", "crashes", n)}
+          finding={strikingObjectFinding(v2, n)}
+          source={src}
+          years={yrs}
+          recordCount={n}
+        >
+          {v2.length === 0 ? (
+            <p className="py-8 text-center text-xs" style={{ color: "var(--text-muted)" }}>
+              No matching records.
+            </p>
+          ) : (
+            <ul aria-label="Horizontal bar chart of Vehicle or Object 2 categories" className="space-y-2 py-1">
+              {(() => {
+                const maxV2 = Math.max(...v2.map((x) => x.count), 1);
+                return v2.map((item) => {
+                  const widthPct = Math.max(0, Math.min(100, (item.count / maxV2) * 100));
+                  return (
+                    <li
+                      key={item.label}
+                      className="grid grid-cols-[minmax(128px,162px)_1fr_auto] items-center gap-2.5 text-[11.5px]"
+                      title={`${item.label}: ${item.count.toLocaleString()} crashes (${item.share_pct}%)`}
+                    >
+                      <span className="flex items-center gap-2 font-medium leading-tight" style={{ color: "var(--text-primary)" }}>
+                        <span
+                          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
+                          style={{
+                            backgroundColor: "var(--surface-subtle)",
+                            borderColor: "var(--border-color)",
+                            color: colors.secondary,
+                          }}
+                        >
+                          <RoadEntityIcon kind={getRoadEntityIconKey(item.label)} className="h-3.5 w-3.5" />
+                        </span>
+                        <span>{item.label}</span>
+                      </span>
+                      <span
+                        className="h-5 w-full overflow-hidden rounded-md"
+                        style={{ backgroundColor: "var(--surface-subtle)" }}
+                      >
+                        <span
+                          className="block h-full rounded-md transition-[width] duration-300"
+                          style={{ width: `${widthPct}%`, backgroundColor: colors.secondary }}
+                        />
+                      </span>
+                      <span className="min-w-[96px] whitespace-nowrap text-end tabular-nums" style={{ color: "var(--text-primary)" }}>
+                        <span className="font-semibold">{item.count.toLocaleString()}</span>{" "}
+                        <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                          ({item.share_pct}%)
+                        </span>
+                      </span>
+                    </li>
+                  );
+                });
+              })()}
+            </ul>
+          )}
+        </ChartCard>
+      </div>
+
+      {/* Collapsible deeper analysis section */}
+      <section className="analytics-card overflow-hidden">
+        <button
+          type="button"
+          id="conditions-explore-further-btn"
+          aria-expanded={exploreOpen}
+          aria-controls="conditions-explore-further-panel"
+          onClick={() => setExploreOpen((prev) => !prev)}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-start transition-colors hover:opacity-90 focus:outline-none focus-visible:ring-2"
+          style={{
+            backgroundColor: exploreOpen ? "var(--surface-subtle)" : "var(--surface-card)",
+            color: "var(--text-primary)",
+          }}
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold">Explore further</span>
+              <span
+                className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: "var(--accent-soft)",
+                  color: "var(--accent)",
+                }}
+              >
+                {exploreOpen ? "Open" : "6 more views"}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11.5px]" style={{ color: "var(--text-muted)" }}>
+              Collision pairs heatmap, crash paths diagram, big cities vs other places, gender, statistical tests, data gaps, and official 2025 MoRTH factors.
+            </p>
+          </div>
+          <span
+            aria-hidden="true"
+            className="shrink-0 rounded-md border px-2 py-1 text-xs font-medium"
+            style={{
+              borderColor: "var(--border-color)",
+              backgroundColor: "var(--surface-card)",
+              color: "var(--text-primary)",
+            }}
+          >
+            {exploreOpen ? "Hide ▲" : "Show ▼"}
+          </span>
+        </button>
+
+        {exploreOpen && (
+          <div
+            id="conditions-explore-further-panel"
+            role="region"
+            aria-labelledby="conditions-explore-further-btn"
+            className="space-y-3.5 border-t p-3.5 sm:p-4"
+            style={{ borderColor: "var(--border-color)" }}
+          >
       <ChartCard
         title={heatmapTopPairTitle(vehicleHeatmap.peakPair.count, vehicleHeatmap.topPairs)}
         finding={
@@ -592,124 +926,6 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ChartCard
-          title={rankedTopTitle(v1, "Victim's mode / road user (incl. pedestrians)", "crashes", n)}
-          finding={victimModeFinding(v1, n)}
-          source={src}
-          years={yrs}
-          recordCount={n}
-        >
-          {v1.length === 0 ? (
-            <p className="py-8 text-center text-xs" style={{ color: "var(--text-muted)" }}>
-              No matching records.
-            </p>
-          ) : (
-            <ul aria-label="Horizontal bar chart of victim's mode or road user categories including pedestrians" className="space-y-2 py-1">
-              {(() => {
-                const maxV1 = Math.max(...v1.map((x) => x.count), 1);
-                return v1.map((item) => {
-                  const widthPct = Math.max(0, Math.min(100, (item.count / maxV1) * 100));
-                  return (
-                    <li
-                      key={item.label}
-                      className="grid grid-cols-[minmax(128px,162px)_1fr_auto] items-center gap-2.5 text-[11.5px]"
-                      title={`${item.label}: ${item.count.toLocaleString()} crashes (${item.share_pct}%)`}
-                    >
-                      <span className="flex items-center gap-2 font-medium leading-tight" style={{ color: "var(--text-primary)" }}>
-                        <span
-                          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
-                          style={{
-                            backgroundColor: "var(--surface-subtle)",
-                            borderColor: "var(--border-color)",
-                            color: colors.crashes,
-                          }}
-                        >
-                          <RoadEntityIcon kind={getRoadEntityIconKey(item.label)} className="h-3.5 w-3.5" />
-                        </span>
-                        <span>{item.label}</span>
-                      </span>
-                      <span
-                        className="h-5 w-full overflow-hidden rounded-md"
-                        style={{ backgroundColor: "var(--surface-subtle)" }}
-                      >
-                        <span
-                          className="block h-full rounded-md transition-[width] duration-300"
-                          style={{ width: `${widthPct}%`, backgroundColor: colors.crashes }}
-                        />
-                      </span>
-                      <span className="min-w-[96px] whitespace-nowrap text-end tabular-nums" style={{ color: "var(--text-primary)" }}>
-                        <span className="font-semibold">{item.count.toLocaleString()}</span>{" "}
-                        <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
-                          ({item.share_pct}%)
-                        </span>
-                      </span>
-                    </li>
-                  );
-                });
-              })()}
-            </ul>
-          )}
-        </ChartCard>
-
-        <ChartCard
-          title={rankedTopTitle(v2, "Striking vehicle / object (Vehicle/Object 2)", "crashes", n)}
-          finding={strikingObjectFinding(v2, n)}
-          source={src}
-          years={yrs}
-          recordCount={n}
-        >
-          {v2.length === 0 ? (
-            <p className="py-8 text-center text-xs" style={{ color: "var(--text-muted)" }}>
-              No matching records.
-            </p>
-          ) : (
-            <ul aria-label="Horizontal bar chart of Vehicle or Object 2 categories" className="space-y-2 py-1">
-              {(() => {
-                const maxV2 = Math.max(...v2.map((x) => x.count), 1);
-                return v2.map((item) => {
-                  const widthPct = Math.max(0, Math.min(100, (item.count / maxV2) * 100));
-                  return (
-                    <li
-                      key={item.label}
-                      className="grid grid-cols-[minmax(128px,162px)_1fr_auto] items-center gap-2.5 text-[11.5px]"
-                      title={`${item.label}: ${item.count.toLocaleString()} crashes (${item.share_pct}%)`}
-                    >
-                      <span className="flex items-center gap-2 font-medium leading-tight" style={{ color: "var(--text-primary)" }}>
-                        <span
-                          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border"
-                          style={{
-                            backgroundColor: "var(--surface-subtle)",
-                            borderColor: "var(--border-color)",
-                            color: colors.secondary,
-                          }}
-                        >
-                          <RoadEntityIcon kind={getRoadEntityIconKey(item.label)} className="h-3.5 w-3.5" />
-                        </span>
-                        <span>{item.label}</span>
-                      </span>
-                      <span
-                        className="h-5 w-full overflow-hidden rounded-md"
-                        style={{ backgroundColor: "var(--surface-subtle)" }}
-                      >
-                        <span
-                          className="block h-full rounded-md transition-[width] duration-300"
-                          style={{ width: `${widthPct}%`, backgroundColor: colors.secondary }}
-                        />
-                      </span>
-                      <span className="min-w-[96px] whitespace-nowrap text-end tabular-nums" style={{ color: "var(--text-primary)" }}>
-                        <span className="font-semibold">{item.count.toLocaleString()}</span>{" "}
-                        <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
-                          ({item.share_pct}%)
-                        </span>
-                      </span>
-                    </li>
-                  );
-                });
-              })()}
-            </ul>
-          )}
-        </ChartCard>
-
-        <ChartCard
           title={categoryShareTitle(
             cityStacked.labels.map((label, idx) => ({
               label,
@@ -855,6 +1071,9 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
 
       {/* Separate Official MoRTH 2025 Safety Factors */}
       <MorthConditionsSection />
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -312,24 +312,41 @@ export function headOnComparisonSummary(
   }
 
   const diff = nh.pct - or.pct;
-  if (Math.abs(diff) < minDiffPp) {
-    return {
-      canCompare: true,
-      isSimilar: true,
-      headOnTotal: headOn.length,
-      groups,
-      sentence: `In reported head-on collisions, the share with 4 or more deaths is similar on National highways (${nh.pct.toFixed(1)}%, ${nh.fourPlus} of ${nh.total}) and Other roads (${or.pct.toFixed(1)}%, ${or.fourPlus} of ${or.total}).`,
-    };
-  }
-
+  const nhOrSimilar = Math.abs(diff) < minDiffPp;
   const higher = diff > 0 ? nh : or;
   const lower = diff > 0 ? or : nh;
+
+  let base: string;
+  if (nhOrSimilar) {
+    base = `In reported head-on collisions, the share with 4 or more deaths is similar on National highways (${nh.pct.toFixed(1)}%, ${nh.fourPlus} of ${nh.total}) and Other roads (${or.pct.toFixed(1)}%, ${or.fourPlus} of ${or.total})`;
+  } else {
+    base = `In reported head-on collisions, 4 or more deaths are more common on ${higher.label} (${higher.pct.toFixed(1)}%, ${higher.fourPlus} of ${higher.total}) than on ${lower.label} (${lower.pct.toFixed(1)}%, ${lower.fourPlus} of ${lower.total})`;
+  }
+
+  let shClause = "";
+  const sh = groups[2];
+  if (sh.total >= minGroupSize) {
+    const topPrimaryPct = Math.max(nh.pct, or.pct);
+    const shStats = `${sh.pct.toFixed(1)}%, ${sh.fourPlus} of ${sh.total}`;
+    if (sh.pct - topPrimaryPct >= minDiffPp) {
+      shClause = nhOrSimilar
+        ? `; State highways are higher (${shStats})`
+        : `; State highways are highest (${shStats})`;
+    } else if (Math.abs(sh.pct - topPrimaryPct) < minDiffPp) {
+      shClause = nhOrSimilar
+        ? `; State highways are similar (${shStats})`
+        : `; State highways are similar to ${higher.label} (${shStats})`;
+    } else {
+      shClause = `; State highways are at ${shStats}`;
+    }
+  }
+
   return {
     canCompare: true,
-    isSimilar: false,
+    isSimilar: nhOrSimilar && !(sh.total >= minGroupSize && sh.pct - Math.max(nh.pct, or.pct) >= minDiffPp),
     headOnTotal: headOn.length,
     groups,
-    sentence: `In reported head-on collisions, 4 or more deaths are more common on ${higher.label} (${higher.pct.toFixed(1)}%, ${higher.fourPlus} of ${higher.total}) than on ${lower.label} (${lower.pct.toFixed(1)}%, ${lower.fourPlus} of ${lower.total}).`,
+    sentence: `${base}${shClause}.`,
   };
 }
 

@@ -329,7 +329,7 @@ describe("Computed one-line findings", () => {
     expect(smallRes.sentence).toContain("at least 30 crashes are needed");
 
     // headOnComparisonSummary: < 3 pp difference says "similar"
-    const makeHeadOn = (road_type: "NH" | "OR", total: number, fourPlus: number) =>
+    const makeHeadOn = (road_type: "NH" | "OR" | "SH", total: number, fourPlus: number) =>
       Array.from({ length: total }, (_, idx) => ({
         ...SAMPLE_ROWS[1],
         s_no: 1000 + idx,
@@ -356,6 +356,24 @@ describe("Computed one-line findings", () => {
     expect(clearRes.isSimilar).toBe(false);
     expect(clearRes.sentence).toContain("more common on National highways (36.0%, 18 of 50)");
     expect(clearRes.sentence).toContain("Other roads (18.0%, 9 of 50)");
+
+    // headOnComparisonSummary: State highways similar to National highways (< 3 pp gap)
+    const shCloseRes = headOnComparisonSummary([
+      ...makeHeadOn("NH", 50, 18), // 36.0%
+      ...makeHeadOn("SH", 50, 17), // 34.0%
+      ...makeHeadOn("OR", 50, 9), // 18.0%
+    ]);
+    expect(shCloseRes.sentence).toContain(
+      "State highways are similar to National highways (34.0%, 17 of 50)"
+    );
+
+    // headOnComparisonSummary: State highways >= 3 pp above National highways
+    const shHighRes = headOnComparisonSummary([
+      ...makeHeadOn("NH", 50, 18), // 36.0%
+      ...makeHeadOn("SH", 50, 21), // 42.0%
+      ...makeHeadOn("OR", 50, 9), // 18.0%
+    ]);
+    expect(shHighRes.sentence).toContain("State highways are highest (42.0%, 21 of 50)");
 
     expect(morthTopBarTitle([], "2025", "deaths", "Neutral MoRTH")).toBe("Neutral MoRTH");
     expect(

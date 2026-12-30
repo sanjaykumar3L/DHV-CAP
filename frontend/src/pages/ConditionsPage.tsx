@@ -362,7 +362,7 @@ export function ConditionsPage({ filters }: ConditionsPageProps) {
           className="mt-1 text-lg font-bold tracking-tight sm:text-xl"
           style={{ color: "var(--text-primary)" }}
         >
-          Which crashes involve 4 or more deaths most often?
+          In head-on collisions, are 4+ deaths more common on some road types?
         </h2>
         <p
           className="mt-1.5 max-w-3xl text-sm leading-relaxed"

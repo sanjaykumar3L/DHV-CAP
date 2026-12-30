@@ -232,6 +232,13 @@ export function ExplorePage({ filters }: ExplorePageProps) {
     if (xSpec.type === "categorical" && ySpec.type === "categorical") {
       const xs = topCats(xSpec.id, 8);
       const xOmittedNote = omittedAxisNote(xSpec.id, xs);
+      const remainderLabelByField: Partial<Record<keyof CrashFeatureProperties, string>> = {
+        crash_type: "Remaining types",
+        vehicle_1: "Remaining modes",
+        state: "Remaining states",
+        road_type: "Remaining roads",
+        crash_weekday: "Remaining days",
+      };
       const yGrouped =
         ySpec.id === "fatality_band"
           ? {
@@ -241,8 +248,33 @@ export function ExplorePage({ filters }: ExplorePageProps) {
             }
           : groupSecondVarCategories(
               rows.map((r) => displayValue(ySpec.id, r[ySpec.id])),
-              6
+              6,
+              remainderLabelByField[ySpec.id] ?? "Remaining categories"
             );
+      const remainderMarker =
+        theme === "dark"
+          ? {
+              color: "#334155",
+              line: { width: 1.2, color: "#cbd5e1" },
+              pattern: {
+                shape: "/" as const,
+                fgcolor: "#64748b",
+                bgcolor: "#1e293b",
+                size: 10,
+                solidity: 0.18,
+              },
+            }
+          : {
+              color: "#e2e8f0",
+              line: { width: 1.2, color: "#64748b" },
+              pattern: {
+                shape: "/" as const,
+                fgcolor: "#94a3b8",
+                bgcolor: "#f1f5f9",
+                size: 10,
+                solidity: 0.22,
+              },
+            };
       const ys = yGrouped.labels;
       const ysHeatmap = topCats(ySpec.id, 6);
       const groupTotals = xs.map((xv) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === xv).length);
@@ -320,15 +352,16 @@ export function ExplorePage({ filters }: ExplorePageProps) {
           const color =
             ySpec.id === "fatality_band"
               ? bandColorForLabel(yv) ?? palette[idx % palette.length]
-              : isOtherBucket
-              ? colors.muted
               : palette[idx % palette.length];
-          const segTextColor =
-            theme === "dark"
-              ? "#0f172a"
-              : ySpec.id === "fatality_band" && yv === "2–3 killed"
-              ? "#0f172a"
-              : "#ffffff";
+          const segTextColor = isOtherBucket
+            ? theme === "dark"
+              ? "#f8fafc"
+              : "#0f172a"
+            : theme === "dark"
+            ? "#0f172a"
+            : ySpec.id === "fatality_band" && yv === "2–3 killed"
+            ? "#0f172a"
+            : "#ffffff";
           return {
             type: "bar",
             name: yv,
@@ -339,10 +372,12 @@ export function ExplorePage({ filters }: ExplorePageProps) {
             textposition: "inside",
             insidetextanchor: "middle",
             textfont: { color: segTextColor, size: 11.5 },
-            marker: {
-              color,
-              line: { width: 1, color: theme === "dark" ? "#131c2e" : "#ffffff" },
-            },
+            marker: isOtherBucket
+              ? remainderMarker
+              : {
+                  color,
+                  line: { width: 1, color: theme === "dark" ? "#131c2e" : "#ffffff" },
+                },
             hovertemplate: `%{x}<br>${yv}: %{y:.1f}% (%{customdata:,} crashes)<extra></extra>`,
           } as Plotly.Data;
         });
@@ -387,14 +422,14 @@ export function ExplorePage({ filters }: ExplorePageProps) {
                   yGrouped.mapCategory(displayValue(ySpec.id, r[ySpec.id])) === yv
               ).length
           ),
-          marker: {
-            color:
-              ySpec.id === "fatality_band"
-                ? bandColorForLabel(yv) ?? palette[idx % palette.length]
-                : isOtherBucket
-                ? colors.muted
-                : palette[idx % palette.length],
-          },
+          marker: isOtherBucket
+            ? remainderMarker
+            : {
+                color:
+                  ySpec.id === "fatality_band"
+                    ? bandColorForLabel(yv) ?? palette[idx % palette.length]
+                    : palette[idx % palette.length],
+              },
           hovertemplate: `%{x} · ${yv}: %{y:,} crashes<extra></extra>`,
         };
       });

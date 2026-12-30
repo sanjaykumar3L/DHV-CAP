@@ -257,12 +257,13 @@ export function categoryShareTitle(
 }
 
 /**
- * Keep the top `limit` categories and bucket any remainder into an "Other" label.
- * Avoids colliding with an existing "Other" (case-insensitive) in the kept top set.
+ * Keep the top `limit` categories and bucket any remainder into a combined label.
+ * Avoids colliding with an existing category label (case-insensitive) in the kept top set.
  */
 export function groupSecondVarCategories(
   values: string[],
-  limit = 6
+  limit = 6,
+  remainderLabel = "Remaining categories"
 ): {
   labels: string[];
   otherLabel: string | null;
@@ -283,9 +284,9 @@ export function groupSecondVarCategories(
   const topLabels = ordered.slice(0, limit).map(([k]) => k);
   const topSet = new Set(topLabels);
   const lowerTop = new Set(topLabels.map((k) => k.trim().toLowerCase()));
-  const candidates = ["Other", "Other (remaining)", "All other categories"];
+  const candidates = [remainderLabel, "Remaining (grouped)", "All other remaining"];
   const otherLabel =
-    candidates.find((c) => !lowerTop.has(c.toLowerCase())) ?? "Other (remaining)";
+    candidates.find((c) => !lowerTop.has(c.toLowerCase())) ?? "Remaining (grouped)";
   return {
     labels: [...topLabels, otherLabel],
     otherLabel,

@@ -309,15 +309,15 @@ describe("Computed one-line findings", () => {
     ).toBe("Over-speeding accounts for 70.0% of 2025 deaths");
   });
 
-  it("groups second-variable categories > 6 into Other without clashing with existing Other", () => {
-    // 6 or fewer categories -> untouched, no Other bucket
+  it("groups second-variable categories > 6 into Remaining label without colliding with existing labels", () => {
+    // 6 or fewer categories -> untouched, no remainder bucket
     const sixVals = ["A", "A", "B", "C", "D", "E", "F"];
     const g6 = groupSecondVarCategories(sixVals, 6);
     expect(g6.otherLabel).toBeNull();
     expect(g6.labels).toHaveLength(6);
     expect(g6.mapCategory("F")).toBe("F");
 
-    // 8 categories without existing Other -> top 6 + "Other" summing to 100%
+    // 8 categories with default label -> top 6 + "Remaining categories" summing to 100%
     const eightVals = [
       "A", "A", "A", "A",
       "B", "B", "B",
@@ -329,19 +329,19 @@ describe("Computed one-line findings", () => {
       "H",
     ];
     const g8 = groupSecondVarCategories(eightVals, 6);
-    expect(g8.otherLabel).toBe("Other");
-    expect(g8.labels).toEqual(["A", "B", "C", "D", "E", "F", "Other"]);
-    expect(g8.mapCategory("G")).toBe("Other");
-    expect(g8.mapCategory("H")).toBe("Other");
+    expect(g8.otherLabel).toBe("Remaining categories");
+    expect(g8.labels).toEqual(["A", "B", "C", "D", "E", "F", "Remaining categories"]);
+    expect(g8.mapCategory("G")).toBe("Remaining categories");
+    expect(g8.mapCategory("H")).toBe("Remaining categories");
     const bucketedTotal = g8.labels.reduce(
       (sum, lbl) => sum + eightVals.filter((v) => g8.mapCategory(v) === lbl).length,
       0
     );
     expect(bucketedTotal).toBe(eightVals.length);
 
-    // Existing "Other" in top 6 -> avoids collision using "Other (remaining)"
-    const withExistingOther = [
-      "Other", "Other", "Other", "Other",
+    // Variable-specific label ("Remaining types") + existing "Others" does not collide
+    const withExistingOthers = [
+      "Others", "Others", "Others", "Others",
       "B", "B", "B",
       "C", "C", "C",
       "D", "D",
@@ -350,18 +350,37 @@ describe("Computed one-line findings", () => {
       "G",
       "H",
     ];
-    const gClash = groupSecondVarCategories(withExistingOther, 6);
-    expect(gClash.otherLabel).toBe("Other (remaining)");
+    const gTypes = groupSecondVarCategories(withExistingOthers, 6, "Remaining types");
+    expect(gTypes.otherLabel).toBe("Remaining types");
+    expect(new Set(gTypes.labels).size).toBe(7);
+    expect(gTypes.labels).toContain("Others");
+    expect(gTypes.labels).toContain("Remaining types");
+    expect(gTypes.mapCategory("Others")).toBe("Others");
+    expect(gTypes.mapCategory("G")).toBe("Remaining types");
+
+    // Existing "Remaining types" in top 6 -> avoids collision using "Remaining (grouped)"
+    const withClash = [
+      "Remaining types", "Remaining types", "Remaining types", "Remaining types",
+      "B", "B", "B",
+      "C", "C", "C",
+      "D", "D",
+      "E", "E",
+      "F", "F",
+      "G",
+      "H",
+    ];
+    const gClash = groupSecondVarCategories(withClash, 6, "Remaining types");
+    expect(gClash.otherLabel).toBe("Remaining (grouped)");
     expect(new Set(gClash.labels).size).toBe(7);
-    expect(gClash.labels).toContain("Other");
-    expect(gClash.labels).toContain("Other (remaining)");
-    expect(gClash.mapCategory("Other")).toBe("Other");
-    expect(gClash.mapCategory("G")).toBe("Other (remaining)");
-    expect(gClash.mapCategory("H")).toBe("Other (remaining)");
+    expect(gClash.labels).toContain("Remaining types");
+    expect(gClash.labels).toContain("Remaining (grouped)");
+    expect(gClash.mapCategory("Remaining types")).toBe("Remaining types");
+    expect(gClash.mapCategory("G")).toBe("Remaining (grouped)");
+    expect(gClash.mapCategory("H")).toBe("Remaining (grouped)");
     const clashTotal = gClash.labels.reduce(
-      (sum, lbl) => sum + withExistingOther.filter((v) => gClash.mapCategory(v) === lbl).length,
+      (sum, lbl) => sum + withClash.filter((v) => gClash.mapCategory(v) === lbl).length,
       0
     );
-    expect(clashTotal).toBe(withExistingOther.length);
+    expect(clashTotal).toBe(withClash.length);
   });
 });

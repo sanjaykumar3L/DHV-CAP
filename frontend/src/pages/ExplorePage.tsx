@@ -9,7 +9,7 @@ import {
   formatVictimMode,
   getSemanticColors,
 } from "../utils/display";
-import { categoryShareTitle, rankedTopTitle } from "../utils/findings";
+import { categoryShareTitle, groupSecondVarCategories, rankedTopTitle } from "../utils/findings";
 
 interface ExplorePageProps {
   filters: PrimaryFilters;
@@ -205,17 +205,29 @@ export function ExplorePage({ filters }: ExplorePageProps) {
 
     if (xSpec.type === "categorical" && ySpec.type === "categorical") {
       const xs = topCats(xSpec.id, 8);
-      const ys = topCats(ySpec.id, 6);
+      const yGrouped =
+        ySpec.id === "fatality_band"
+          ? {
+              labels: topCats(ySpec.id, 6),
+              otherLabel: null as string | null,
+              mapCategory: (val: string) => val,
+            }
+          : groupSecondVarCategories(
+              rows.map((r) => displayValue(ySpec.id, r[ySpec.id])),
+              6
+            );
+      const ys = yGrouped.labels;
+      const ysHeatmap = topCats(ySpec.id, 6);
       const groupTotals = xs.map((xv) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === xv).length);
       const xLabelsWithN = xs.map((xv, i) => `${xv}<br>(n=${groupTotals[i].toLocaleString()})`);
 
       if (chartType === "heatmap") {
-        const z = ys.map((yv) =>
+        const z = ysHeatmap.map((yv) =>
           xs.map((xv) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === xv && displayValue(ySpec.id, r[ySpec.id]) === yv).length)
         );
         let peakCount = 0;
         let peakPairs: Array<{ x: string; y: string }> = [];
-        ys.forEach((yv, i) => {
+        ysHeatmap.forEach((yv, i) => {
           xs.forEach((xv, j) => {
             if (z[i][j] > peakCount) {
               peakCount = z[i][j];
@@ -230,7 +242,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
             {
               type: "heatmap",
               x: xs,
-              y: ys,
+              y: ysHeatmap,
               z,
               colorscale: "Viridis",
               colorbar: { title: { text: "Crashes" } },
@@ -243,8 +255,8 @@ export function ExplorePage({ filters }: ExplorePageProps) {
           },
           finding:
             peakPairs.length === 1
-              ? `Top pair: ${peakPairs[0].x} × ${peakPairs[0].y} (${peakCount.toLocaleString()}). Top ${xs.length}×${ys.length} only; association, not causation.`
-              : `Top ${xs.length}×${ys.length} contingency counts; association, not causation.`,
+              ? `Top pair: ${peakPairs[0].x} × ${peakPairs[0].y} (${peakCount.toLocaleString()}). Top ${xs.length}×${ysHeatmap.length} only; association, not causation.`
+              : `Top ${xs.length}×${ysHeatmap.length} contingency counts; association, not causation.`,
           chartTitle:
             peakPairs.length === 1
               ? `${peakPairs[0].x} × ${peakPairs[0].y} leads (${peakCount.toLocaleString()} crashes)`
@@ -262,16 +274,17 @@ export function ExplorePage({ filters }: ExplorePageProps) {
             rows.filter(
               (r) =>
                 displayValue(xSpec.id, r[xSpec.id]) === xv &&
-                displayValue(ySpec.id, r[ySpec.id]) === targetLabel
+                yGrouped.mapCategory(displayValue(ySpec.id, r[ySpec.id])) === targetLabel
             ).length
         );
         const traces: Plotly.Data[] = ys.map((yv, idx) => {
+          const isOtherBucket = yGrouped.otherLabel !== null && yv === yGrouped.otherLabel;
           const rawCounts = xs.map(
             (xv) =>
               rows.filter(
                 (r) =>
                   displayValue(xSpec.id, r[xSpec.id]) === xv &&
-                  displayValue(ySpec.id, r[ySpec.id]) === yv
+                  yGrouped.mapCategory(displayValue(ySpec.id, r[ySpec.id])) === yv
               ).length
           );
           const pcts = rawCounts.map((c, i) =>
@@ -280,6 +293,8 @@ export function ExplorePage({ filters }: ExplorePageProps) {
           const color =
             ySpec.id === "fatality_band"
               ? bandColorForLabel(yv) ?? palette[idx % palette.length]
+              : isOtherBucket
+              ? colors.muted
               : palette[idx % palette.length];
           const segTextColor =
             theme === "dark"
@@ -305,6 +320,10 @@ export function ExplorePage({ filters }: ExplorePageProps) {
           } as Plotly.Data;
         });
 
+        const otherNote = yGrouped.otherLabel
+          ? ` Remaining categories grouped into "${yGrouped.otherLabel}" so bars total 100%.`
+          : "";
+
         return {
           traces,
           layout: {
@@ -314,7 +333,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
             yaxis: { title: { text: "Share of crashes (%)" }, range: [0, 100], ticksuffix: "%" },
             margin: { l: 56, r: 16, t: 44, b: 58 },
           },
-          finding: `Composition (%) within each ${xSpec.label.toLowerCase()} group (total n shown under each bar). News reports only; not exposure-adjusted or causal.`,
+          finding: `Composition (%) within each ${xSpec.label.toLowerCase()} group (total n shown under each bar).${otherNote} News reports only; not exposure-adjusted or causal.`,
           chartTitle: categoryShareTitle(
             xs.map((label, i) => ({
               label,
@@ -327,19 +346,34 @@ export function ExplorePage({ filters }: ExplorePageProps) {
         };
       }
 
-      const traces: Plotly.Data[] = ys.map((yv, idx) => ({
-        type: "bar",
-        name: yv,
-        x: xLabelsWithN,
-        y: xs.map((xv) => rows.filter((r) => displayValue(xSpec.id, r[xSpec.id]) === xv && displayValue(ySpec.id, r[ySpec.id]) === yv).length),
-        marker: {
-          color:
-            ySpec.id === "fatality_band"
-              ? bandColorForLabel(yv) ?? palette[idx % palette.length]
-              : palette[idx % palette.length],
-        },
-        hovertemplate: `%{x} · ${yv}: %{y:,} crashes<extra></extra>`,
-      }));
+      const traces: Plotly.Data[] = ys.map((yv, idx) => {
+        const isOtherBucket = yGrouped.otherLabel !== null && yv === yGrouped.otherLabel;
+        return {
+          type: "bar",
+          name: yv,
+          x: xLabelsWithN,
+          y: xs.map(
+            (xv) =>
+              rows.filter(
+                (r) =>
+                  displayValue(xSpec.id, r[xSpec.id]) === xv &&
+                  yGrouped.mapCategory(displayValue(ySpec.id, r[ySpec.id])) === yv
+              ).length
+          ),
+          marker: {
+            color:
+              ySpec.id === "fatality_band"
+                ? bandColorForLabel(yv) ?? palette[idx % palette.length]
+                : isOtherBucket
+                ? colors.muted
+                : palette[idx % palette.length],
+          },
+          hovertemplate: `%{x} · ${yv}: %{y:,} crashes<extra></extra>`,
+        };
+      });
+      const otherNoteCounts = yGrouped.otherLabel
+        ? ` Remaining categories grouped into "${yGrouped.otherLabel}".`
+        : "";
       return {
         traces,
         layout: {
@@ -349,7 +383,7 @@ export function ExplorePage({ filters }: ExplorePageProps) {
           yaxis: { title: { text: "Crashes" } },
           margin: { l: 56, r: 16, t: 44, b: 58 },
         },
-        finding: `Joint counts across top ${xs.length} ${xSpec.label.toLowerCase()} groups (n = ${rows.length.toLocaleString()}); descriptive, not causal.`,
+        finding: `Joint counts across top ${xs.length} ${xSpec.label.toLowerCase()} groups (n = ${rows.length.toLocaleString()}).${otherNoteCounts} Descriptive, not causal.`,
         chartTitle: rankedTopTitle(
           xs.map((label, i) => ({ label, count: groupTotals[i] })),
           neutralTitle,

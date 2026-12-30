@@ -231,12 +231,15 @@ export function heatmapTopPairTitle(
   return `${v1} × ${v2} leads reported pairs (${peakCount.toLocaleString()} crashes)`;
 }
 
+export const MIN_SHARE_TITLE_GROUP_N = 30;
+
 export function categoryShareTitle(
   groups: Array<{ label: string; total: number; targetCount: number }>,
   targetLabel: string,
-  neutralTitle: string
+  neutralTitle: string,
+  minGroupSize = MIN_SHARE_TITLE_GROUP_N
 ): string {
-  const valid = groups.filter((g) => g.total > 0);
+  const valid = groups.filter((g) => g.total >= minGroupSize);
   if (valid.length < 2) return neutralTitle;
   const enriched = valid.map((g) => ({
     ...g,
@@ -245,6 +248,43 @@ export function categoryShareTitle(
   const top = isUniqueTop(enriched, (g) => g.pct);
   if (!top) return neutralTitle;
   return `${top.label} has the highest ${targetLabel} share (${top.pct.toFixed(1)}%)`;
+}
+
+/**
+ * Keep the top `limit` categories and bucket any remainder into an "Other" label.
+ * Avoids colliding with an existing "Other" (case-insensitive) in the kept top set.
+ */
+export function groupSecondVarCategories(
+  values: string[],
+  limit = 6
+): {
+  labels: string[];
+  otherLabel: string | null;
+  mapCategory: (val: string) => string;
+} {
+  const counts = new Map<string, number>();
+  for (const v of values) {
+    counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  const ordered = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  if (ordered.length <= limit) {
+    return {
+      labels: ordered.map(([k]) => k),
+      otherLabel: null,
+      mapCategory: (val: string) => val,
+    };
+  }
+  const topLabels = ordered.slice(0, limit).map(([k]) => k);
+  const topSet = new Set(topLabels);
+  const lowerTop = new Set(topLabels.map((k) => k.trim().toLowerCase()));
+  const candidates = ["Other", "Other (remaining)", "All other categories"];
+  const otherLabel =
+    candidates.find((c) => !lowerTop.has(c.toLowerCase())) ?? "Other (remaining)";
+  return {
+    labels: [...topLabels, otherLabel],
+    otherLabel,
+    mapCategory: (val: string) => (topSet.has(val) ? val : otherLabel),
+  };
 }
 
 export function morthTopBarTitle(

@@ -12,6 +12,7 @@ import {
   fatalityBandFinding,
   fatalityShareTitle,
   genderFinding,
+  groupSecondVarCategories,
   heatmapTopPairTitle,
   morthTopBarTitle,
   rankedTopTitle,
@@ -234,16 +235,7 @@ describe("Computed one-line findings", () => {
       ])
     ).toContain("2 pairs tied at 12");
 
-    expect(
-      categoryShareTitle(
-        [
-          { label: "NH", total: 10, targetCount: 5 },
-          { label: "OR", total: 10, targetCount: 5 },
-        ],
-        "4+ killed",
-        "Neutral share"
-      )
-    ).toBe("Neutral share");
+    // Groups with n < 30 must be excluded; fewer than 2 qualifying -> neutral title
     expect(
       categoryShareTitle(
         [
@@ -253,7 +245,42 @@ describe("Computed one-line findings", () => {
         "4+ killed",
         "Neutral share"
       )
-    ).toContain("NH has the highest 4+ killed share (40.0%)");
+    ).toBe("Neutral share");
+    expect(
+      categoryShareTitle(
+        [
+          { label: "NH", total: 29, targetCount: 25 },
+          { label: "SH", total: 35, targetCount: 7 },
+        ],
+        "4+ killed",
+        "Neutral share"
+      )
+    ).toBe("Neutral share");
+
+    // Qualifying groups tied -> neutral title
+    expect(
+      categoryShareTitle(
+        [
+          { label: "NH", total: 40, targetCount: 10 },
+          { label: "OR", total: 40, targetCount: 10 },
+        ],
+        "4+ killed",
+        "Neutral share"
+      )
+    ).toBe("Neutral share");
+
+    // Small group with higher % does not beat qualifying groups (n >= 30)
+    expect(
+      categoryShareTitle(
+        [
+          { label: "Tiny", total: 5, targetCount: 5 },
+          { label: "NH", total: 30, targetCount: 12 },
+          { label: "OR", total: 50, targetCount: 10 },
+        ],
+        "4+ killed",
+        "Neutral share"
+      )
+    ).toBe("NH has the highest 4+ killed share (40.0%)");
 
     expect(morthTopBarTitle([], "2025", "deaths", "Neutral MoRTH")).toBe("Neutral MoRTH");
     expect(
@@ -267,5 +294,61 @@ describe("Computed one-line findings", () => {
         "Neutral MoRTH"
       )
     ).toBe("Over-speeding accounts for 70.0% of 2025 deaths");
+  });
+
+  it("groups second-variable categories > 6 into Other without clashing with existing Other", () => {
+    // 6 or fewer categories -> untouched, no Other bucket
+    const sixVals = ["A", "A", "B", "C", "D", "E", "F"];
+    const g6 = groupSecondVarCategories(sixVals, 6);
+    expect(g6.otherLabel).toBeNull();
+    expect(g6.labels).toHaveLength(6);
+    expect(g6.mapCategory("F")).toBe("F");
+
+    // 8 categories without existing Other -> top 6 + "Other" summing to 100%
+    const eightVals = [
+      "A", "A", "A", "A",
+      "B", "B", "B",
+      "C", "C", "C",
+      "D", "D",
+      "E", "E",
+      "F", "F",
+      "G",
+      "H",
+    ];
+    const g8 = groupSecondVarCategories(eightVals, 6);
+    expect(g8.otherLabel).toBe("Other");
+    expect(g8.labels).toEqual(["A", "B", "C", "D", "E", "F", "Other"]);
+    expect(g8.mapCategory("G")).toBe("Other");
+    expect(g8.mapCategory("H")).toBe("Other");
+    const bucketedTotal = g8.labels.reduce(
+      (sum, lbl) => sum + eightVals.filter((v) => g8.mapCategory(v) === lbl).length,
+      0
+    );
+    expect(bucketedTotal).toBe(eightVals.length);
+
+    // Existing "Other" in top 6 -> avoids collision using "Other (remaining)"
+    const withExistingOther = [
+      "Other", "Other", "Other", "Other",
+      "B", "B", "B",
+      "C", "C", "C",
+      "D", "D",
+      "E", "E",
+      "F", "F",
+      "G",
+      "H",
+    ];
+    const gClash = groupSecondVarCategories(withExistingOther, 6);
+    expect(gClash.otherLabel).toBe("Other (remaining)");
+    expect(new Set(gClash.labels).size).toBe(7);
+    expect(gClash.labels).toContain("Other");
+    expect(gClash.labels).toContain("Other (remaining)");
+    expect(gClash.mapCategory("Other")).toBe("Other");
+    expect(gClash.mapCategory("G")).toBe("Other (remaining)");
+    expect(gClash.mapCategory("H")).toBe("Other (remaining)");
+    const clashTotal = gClash.labels.reduce(
+      (sum, lbl) => sum + withExistingOther.filter((v) => gClash.mapCategory(v) === lbl).length,
+      0
+    );
+    expect(clashTotal).toBe(withExistingOther.length);
   });
 });

@@ -238,22 +238,116 @@ export function heatmapTopPairTitle(
 }
 
 export const MIN_SHARE_TITLE_GROUP_N = 30;
+export const MIN_SHARE_DIFF_PP = 3;
 
 export function categoryShareTitle(
   groups: Array<{ label: string; total: number; targetCount: number }>,
   targetLabel: string,
   neutralTitle: string,
-  minGroupSize = MIN_SHARE_TITLE_GROUP_N
+  minGroupSize = MIN_SHARE_TITLE_GROUP_N,
+  minDiffPp = MIN_SHARE_DIFF_PP
 ): string {
   const valid = groups.filter((g) => g.total >= minGroupSize);
   if (valid.length < 2) return neutralTitle;
-  const enriched = valid.map((g) => ({
-    ...g,
-    pct: (g.targetCount / g.total) * 100,
-  }));
-  const top = isUniqueTop(enriched, (g) => g.pct);
-  if (!top) return neutralTitle;
-  return `${top.label} has the highest ${targetLabel} share (${top.pct.toFixed(1)}%)`;
+  const enriched = valid
+    .map((g) => ({
+      ...g,
+      pct: (g.targetCount / g.total) * 100,
+    }))
+    .sort((a, b) => b.pct - a.pct);
+  const first = enriched[0];
+  const second = enriched[1];
+  if (first.pct <= 0) return neutralTitle;
+  const diffPp = first.pct - second.pct;
+  if (diffPp < minDiffPp) {
+    return `${first.label} and ${second.label} have similar ${targetLabel} shares (${first.pct.toFixed(1)}% vs ${second.pct.toFixed(1)}%)`;
+  }
+  return `${first.label} has the highest ${targetLabel} share (${first.pct.toFixed(1)}%)`;
+}
+
+export interface HeadOnRoadGroup {
+  code: "NH" | "OR" | "SH";
+  label: string;
+  total: number;
+  fourPlus: number;
+  pct: number;
+}
+
+export function headOnComparisonSummary(
+  rows: CrashFeatureProperties[],
+  minGroupSize = MIN_SHARE_TITLE_GROUP_N,
+  minDiffPp = MIN_SHARE_DIFF_PP
+): {
+  canCompare: boolean;
+  isSimilar: boolean;
+  sentence: string;
+  groups: HeadOnRoadGroup[];
+  headOnTotal: number;
+} {
+  const headOn = rows.filter(
+    (r) => (r.crash_type ?? "").trim().toLowerCase() === "head on collision"
+  );
+  const defs: Array<{ code: "NH" | "OR" | "SH"; label: string }> = [
+    { code: "NH", label: "National highways" },
+    { code: "OR", label: "Other roads" },
+    { code: "SH", label: "State highways" },
+  ];
+  const groups: HeadOnRoadGroup[] = defs.map(({ code, label }) => {
+    const sub = headOn.filter((r) => r.road_type === code);
+    const fourPlus = sub.filter((r) => r.fatality_band === "4+").length;
+    const pct = sub.length > 0 ? (fourPlus / sub.length) * 100 : 0;
+    return { code, label, total: sub.length, fourPlus, pct };
+  });
+
+  const nh = groups[0];
+  const or = groups[1];
+  if (nh.total < minGroupSize || or.total < minGroupSize) {
+    return {
+      canCompare: false,
+      isSimilar: false,
+      headOnTotal: headOn.length,
+      groups,
+      sentence: `There are not enough reported head-on collisions to compare National highways (n = ${nh.total}) and Other roads (n = ${or.total}) — at least ${minGroupSize} crashes are needed in each group.`,
+    };
+  }
+
+  const diff = nh.pct - or.pct;
+  const nhOrSimilar = Math.abs(diff) < minDiffPp;
+  const higher = diff > 0 ? nh : or;
+  const lower = diff > 0 ? or : nh;
+
+  let base: string;
+  if (nhOrSimilar) {
+    base = `In reported head-on collisions, the share with 4 or more deaths is similar on National highways (${nh.pct.toFixed(1)}%, ${nh.fourPlus} of ${nh.total}) and Other roads (${or.pct.toFixed(1)}%, ${or.fourPlus} of ${or.total})`;
+  } else {
+    base = `In reported head-on collisions, 4 or more deaths are more common on ${higher.label} (${higher.pct.toFixed(1)}%, ${higher.fourPlus} of ${higher.total}) than on ${lower.label} (${lower.pct.toFixed(1)}%, ${lower.fourPlus} of ${lower.total})`;
+  }
+
+  let shClause = "";
+  const sh = groups[2];
+  if (sh.total >= minGroupSize) {
+    const topPrimaryPct = Math.max(nh.pct, or.pct);
+    const shStats = `${sh.pct.toFixed(1)}%, ${sh.fourPlus} of ${sh.total}`;
+    if (sh.pct - topPrimaryPct >= minDiffPp) {
+      shClause = nhOrSimilar
+        ? `; State highways are higher (${shStats})`
+        : `; State highways are highest (${shStats})`;
+    } else if (Math.abs(sh.pct - topPrimaryPct) < minDiffPp) {
+      shClause = nhOrSimilar
+        ? `; State highways are similar (${shStats})`
+        : `; State highways are similar to ${higher.label} (${shStats})`;
+    } else {
+      shClause = `; State highways are at ${shStats}`;
+    }
+  }
+
+  return {
+    canCompare: true,
+    isSimilar: nhOrSimilar && !(sh.total >= minGroupSize && sh.pct - Math.max(nh.pct, or.pct) >= minDiffPp),
+    headOnTotal: headOn.length,
+    groups,
+    sentence: `${base}${shClause}.`,
+  };
 }
 
 /**
